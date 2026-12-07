@@ -18,7 +18,7 @@
 			"description": "Max delay for the CUSTOM stage (key 6), all modes except wave. 4 ticks = 1 frame at 60fps.",
 			"default": 40,
 			"min": 1,
-			"max": 64
+			"max": 80
 		},
 		"custom-wave-ticks": {
 			"type": "int",
@@ -26,7 +26,7 @@
 			"description": "Max delay for the CUSTOM stage (key 6) while in wave.",
 			"default": 20,
 			"min": 0,
-			"max": 64
+			"max": 80
 		},
 		"sim-budget-ms": {
 			"type": "float",

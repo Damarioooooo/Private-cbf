@@ -809,7 +809,7 @@ namespace {
 
     // v2.88 per-mode frames, kept in the mod's saved values (they start from your custom stage)
     constexpr char const* MODE_NAMES[] = { "Cube", "Ship", "Ball", "UFO", "Wave", "Robot", "Spider", "Swing" };
-    constexpr int MODE_TICKS_MAX = 40;  // 10 frames
+    constexpr int MODE_TICKS_MAX = 80;  // 20 frames
 
     void readModeTicks() {
         auto* mod = Mod::get();
@@ -4515,6 +4515,11 @@ namespace {
             if (maxDelay < searchFrom) {
                 maxDelay = 0;
             }
+        }
+        // delays past 10 frames: the look-ahead has to reach past the delay, or the ghost would
+        // stop before the click it is testing has had time to matter (up to 10 frames: unchanged)
+        if (maxDelay > st(40)) {
+            horizon = std::max(horizon, maxDelay + st(24));
         }
         if (maxDelay <= 0) {
             if (buf.explain) {
@@ -11696,8 +11701,8 @@ private:
             label(m_page, i == 4 ? "Click & release" : "Click", 0.46f, m_text, { cx + 40.f, cy + rh / 2.f }, { 0.f, 0.5f });
             m_modeValues[i] = stepper({ cx + colW - 6.f, cy + rh / 2.f }, menu_selector(BufferMenu::onModeStep), i * 10);
         }
-        label(m_page, buf.perMode ? "Used now (Custom stage). Half-frame steps, up to 10 frames."
-                                  : "Pick Custom on the Stage page to use these. Half-frame steps, up to 10 frames.",
+        label(m_page, buf.perMode ? "Used now (Custom stage). Half-frame steps, up to 20 frames."
+                                  : "Pick Custom on the Stage page to use these. Half-frame steps, up to 20 frames.",
             0.36f, m_muted, { x + w / 2.f, FOOT + 12.f })->limitLabelWidth(w - 10.f, 0.36f, 0.15f);
         refreshModes();
     }
