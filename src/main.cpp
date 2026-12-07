@@ -63,15 +63,6 @@
 using namespace geode::prelude;
 
 namespace {
-    // Geode v6: Mod::getSaveDir() / getConfigDir() return asp::fs::Path (v5 returned
-    // std::filesystem::path). Going through string() gives the same std path on both.
-    std::filesystem::path cbfSaveDir() {
-        return std::filesystem::path(Mod::get()->getSaveDir().string());
-    }
-    std::filesystem::path cbfConfigDir() {
-        return std::filesystem::path(Mod::get()->getConfigDir().string());
-    }
-
     constexpr int HOOK_PRIORITY = -1000000;
     constexpr float TICK = 0.25f;
     constexpr size_t PANEL_LINES = 8;
@@ -942,8 +933,8 @@ namespace {
 
         bool copied = geode::utils::clipboard::write(text);
         std::error_code ec;
-        std::filesystem::create_directories(cbfSaveDir(), ec);
-        std::ofstream(cbfSaveDir() / "console-export.txt", std::ios::trunc) << text;
+        std::filesystem::create_directories(mod->getSaveDir(), ec);
+        std::ofstream(mod->getSaveDir() / "console-export.txt", std::ios::trunc) << text;
         say("console {} ({} lines) + saved to console-export.txt", copied ? "copied to clipboard" : "NOT copied", exportLines.size());
     }
 
@@ -2383,7 +2374,7 @@ namespace {
     std::filesystem::path memoryFile() {
         // v2.37: slices keyed by the real position. v2.75: _v3, a fresh start after the
         // prediction fixes of v2.61-v2.74 (old files learned from the buggy versions)
-        return cbfSaveDir() / "memory" / (memoryKey + "_v3.txt");
+        return Mod::get()->getSaveDir() / "memory" / (memoryKey + "_v3.txt");
     }
 
     size_t memorySpots() {
@@ -4086,7 +4077,7 @@ namespace {
     std::string lastBench;        // last result, for the stats popup
 
     std::filesystem::path benchFile() {
-        return cbfSaveDir() / "bench" / (memoryKey + ".txt");
+        return Mod::get()->getSaveDir() / "bench" / (memoryKey + ".txt");
     }
 
     size_t benchSavedTicks() {
@@ -4253,8 +4244,8 @@ namespace {
         say("run check: {} | max error {:.1f}u{} | {:.0f} ms", lastBench, maxErr,
             std::abs(r.dt - buf.tickLength) > 1e-4f ? " | recorded at another frame rate" : "", ms);
         std::error_code ec;
-        std::filesystem::create_directories(cbfSaveDir(), ec);
-        std::ofstream(cbfSaveDir() / "run-check-results.txt", std::ios::app)
+        std::filesystem::create_directories(Mod::get()->getSaveDir(), ec);
+        std::ofstream(Mod::get()->getSaveDir() / "run-check-results.txt", std::ios::app)
             << Mod::get()->getVersion().toVString() << ' ' << memoryKey << ": " << lastBench << '\n';
     }
 
@@ -5318,7 +5309,7 @@ namespace online {
     }
 
     std::filesystem::path autoplayFile() {
-        return cbfSaveDir() / "autoplay" / (autoplay.saveKey + ".txt");
+        return Mod::get()->getSaveDir() / "autoplay" / (autoplay.saveKey + ".txt");
     }
 
     void autoplayKey(PlayLayer* layer) {
@@ -5494,7 +5485,7 @@ namespace online {
     };
 
     std::filesystem::path macroDir() {
-        return cbfConfigDir() / "macros";
+        return Mod::get()->getConfigDir() / "macros";
     }
 
     struct Macro {
