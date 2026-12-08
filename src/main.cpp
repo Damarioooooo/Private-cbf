@@ -2394,8 +2394,15 @@ namespace {
         memoryDirty = false;
     }
 
+    // tester build: spots (slice and press / release) where a whole search found no save. The next
+    // time you reach the same spot the search gets less of the time budget, so a spot that can't
+    // be saved doesn't burn the full budget on every attempt (the stutter that grew with
+    // the sim budget). Cleared with the level memory; a spot that does get a save is forgotten.
+    std::unordered_map<int, int> failSpots;
+
     void loadMemory(GJGameLevel* level) {
         memory.clear();
+        failSpots.clear();
         memoryDirty = false;
         memoryUpdates = 0;
         pending.active = false;
@@ -4744,6 +4751,13 @@ namespace {
             return false;
         }
 
+        int failKey = slice * 2 + (down ? 1 : 0);
+        {
+            auto failIt = failSpots.find(failKey);
+            if (failIt != failSpots.end() && failIt->second >= 1) {
+                buf.budgetMs = std::max(1.0, buf.budgetMs * (failIt->second >= 2 ? 0.25 : 0.5));
+            }
+        }
         int landed = 0;
         int saved = 0;
         bool fromMemory = false;
@@ -4813,12 +4827,15 @@ namespace {
             return true;
         }
         if (saved <= 0) {
+            failSpots[failKey] = std::min(failSpots[failKey] + 1, 3);
             say("no save: {}{} dies in {}t (max {}t, best +{}t -> {}t of {}){}", down ? "press" : "release", tickTag, base, maxDelay,
                 dbgBestK, dbgBestRet, horizon, !crashFixed ? "" : base < st(30) ? " - too late: waiting only makes it crash sooner" : " - same crash at any timing (next obstacle)");
             decided(layer, p1, p2, dual, 0, down, horizon, releaseAfter);
             buf.appliedInput = down;
             return false;
         }
+
+        failSpots.erase(failKey);
 
         // v2.28 robustness check. A save can work in the exact predicted conditions and still
         // fail for real, because a real run is always a hair off (a fraction of a tick, a bit
