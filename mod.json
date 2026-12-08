@@ -136,10 +136,10 @@
 		"orb-align-ticks": {
 			"type": "int",
 			"name": "Orb alignment: max delay (ticks)",
-			"description": "How early a press may be and still be moved onto the orb. 16 ticks = 4 frames at 60fps.",
+			"description": "How early a press may be and still be moved onto the orb. 16 ticks = 4 frames at 60fps. Up to 80 ticks (20 frames).",
 			"default": 16,
 			"min": 1,
-			"max": 64
+			"max": 80
 		},
 		"wave-v46": {
 			"type": "bool",

@@ -3259,7 +3259,7 @@ namespace {
     // half a tick ahead / behind.
     int alignOrb(PlayLayer* layer, PlayerObject* p1, PlayerObject* p2, bool dual, int horizon, int releaseAfter, int learned, int maxDelay,
         int* landed) {
-        int window = st(std::clamp(buf.orbWindow, 1, 64));
+        int window = st(std::clamp(buf.orbWindow, 1, 80));
         int found = 0;
         SimEnd end;
         buf.orbClick = false;  // the press being tested is the orb click
@@ -4552,7 +4552,7 @@ namespace {
             SimEnd probeEnd;
             buf.skipPress = true;
             buf.orbClick = false;
-            int window = st(std::clamp(buf.orbWindow, 1, 64));
+            int window = st(std::clamp(buf.orbWindow, 1, 80));
             simulate(layer, p1, p2, dual, 0, true, window + 2, -1, window + 2, &probeEnd);
             buf.skipPress = false;
             buf.orbClick = buf.assumeOrbs;
