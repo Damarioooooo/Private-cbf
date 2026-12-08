@@ -4298,6 +4298,19 @@ namespace {
         return text;
     }
 
+    // tester build: wave tap rate. With "wave-rate-cps" above 0, wave presses are re-timed so
+    // they come at most that often: a press that comes sooner than one gap after the last one is held
+    // back to it (at most "wave-rate-window" ticks), and its release is held back by the same
+    // amount, so the taps keep their length. Slower taps are left alone (they can't be sped up).
+    // Wave prediction is not used while this is on, the input is only re-timed.
+    struct WaveRate {
+        int clock = 0;                // physics steps, counted in deliverPending
+        int lastPress = -100000;      // when the last press goes (or went) to the game
+        int lastRealPress = -100000;  // when you really pressed it
+        int lastDue = -100000;        // when the last input of any kind goes to the game
+        int shift = 0;                // how much the current tap was held back
+    } waveRate;
+
     bool intercept(GJBaseGameLayer* self, bool down, bool isPlayer1) {
         ClickTimer timer;
         clickBudget();
@@ -4401,6 +4414,45 @@ namespace {
         bool p1Wave = p1->m_isDart;
         bool anyWave = p1Wave || (p2 && p2->m_isDart);
         bool mini = (p1Wave && p1->m_vehicleSize < 1.f) || (p2 && p2->m_isDart && p2->m_vehicleSize < 1.f);
+
+        if (anyWave && !resuming) {
+            int cps = static_cast<int>(Mod::get()->getSettingValue<int64_t>("wave-rate-cps"));
+            if (cps > 0) {
+                int gap = st(std::max(1, static_cast<int>(std::lround(240.0 / cps))));
+                int window = st(std::clamp(static_cast<int>(Mod::get()->getSettingValue<int64_t>("wave-rate-window")), 2, 40));
+                int now = waveRate.clock;
+                int fire = 0;
+                if (down) {
+                    // a long pause starts fresh; otherwise the press goes one gap after the last one
+                    if (now - waveRate.lastRealPress <= gap * 3) {
+                        fire = std::clamp(waveRate.lastPress + gap - now, 0, window);
+                    }
+                    waveRate.shift = fire;
+                    waveRate.lastRealPress = now;
+                }
+                else {
+                    fire = waveRate.shift;
+                }
+                // inputs keep their order: after anything still waiting, and after the last one sent
+                if (!buf.queue.empty()) {
+                    fire = std::max(fire, buf.queue.back().ticksLeft + 1);
+                }
+                fire = std::max(fire, waveRate.lastDue + 1 - now);
+                waveRate.lastDue = now + fire;
+                if (down) {
+                    waveRate.lastPress = now + fire;
+                }
+                if (buf.explain && fire > 0) {
+                    say("wave rate: {} held back {}t ({} cps)", down ? "press" : "release", fire, cps);
+                }
+                if (fire <= 0 && buf.queue.empty()) {
+                    buf.appliedInput = down;
+                    return false;
+                }
+                queueInput(std::max(fire, 0), down);
+                return true;
+            }
+        }
 
         // Wave spam: don't fight fast inputs. Counted for every input, including ones made
         // while a delayed input is waiting (v2.5.1 skipped those, so a spam that started
@@ -10481,6 +10533,7 @@ namespace online {
     }
 
     void deliverPending(PlayLayer* layer, PlayerObject* player) {
+        ++waveRate.clock;
         if (buf.sinceInput <= 998) {
             ++buf.sinceInput;
         }
@@ -10801,6 +10854,7 @@ private:
     CCMenu* m_pageMenu = nullptr;
     CCLabelBMFont* m_chip = nullptr;
     CCLabelBMFont* m_tpsLabel = nullptr;
+    CCLabelBMFont* m_rateLabel = nullptr;
     CCLabelBMFont* m_scaleLabel = nullptr;
     CCLabelBMFont* m_opacityLabel = nullptr;
     std::vector<Option const*> m_options;
@@ -11758,6 +11812,9 @@ private:
         y -= 19.f;
         row("Physics TPS");
         m_tpsLabel = stepper({ x + colW - 9.f, y }, menu_selector(BufferMenu::onTps));
+        y -= 19.f;
+        row("Wave Tap Rate");
+        m_rateLabel = stepper({ x + colW - 9.f, y }, menu_selector(BufferMenu::onWaveRate));
         y -= 17.f;
         label(m_page, "Helpers", 0.44f, m_text, { x + 9.f, y }, { 0.f, 0.5f });
         // the helper rows share what's left of the card, down to its bottom edge
@@ -11787,7 +11844,7 @@ private:
         if (m_page) {
             m_page->removeFromParent();
         }
-        m_tpsLabel = m_scaleLabel = m_opacityLabel = nullptr;
+        m_tpsLabel = m_scaleLabel = m_opacityLabel = m_rateLabel = nullptr;
         m_modeValues.fill(nullptr);
         m_options.clear();
         m_switches.clear();
@@ -11958,6 +12015,10 @@ private:
     void refresh() {
         if (m_tpsLabel) {
             m_tpsLabel->setString(fmt::format("{}", Mod::get()->getSettingValue<int64_t>("tps")).c_str());
+        }
+        if (m_rateLabel) {
+            int cps = static_cast<int>(Mod::get()->getSettingValue<int64_t>("wave-rate-cps"));
+            m_rateLabel->setString(cps > 0 ? fmt::format("{} cps", cps).c_str() : "off");
         }
         if (m_scaleLabel) {
             m_scaleLabel->setString(fmt::format("{:.1f}x", Mod::get()->getSavedValue<float>("ui-scale", 1.f)).c_str());
@@ -12273,6 +12334,22 @@ private:
         saveModeTicks();
         say("{}: {:g} frames", MODE_NAMES[mode], buf.modeTicks[mode] * TICK);
         refreshModes();
+    }
+
+    void onWaveRate(CCObject* sender) {
+        int cps = static_cast<int>(Mod::get()->getSettingValue<int64_t>("wave-rate-cps"));
+        bool up = sender->getTag() > 0;
+        if (cps <= 0) {
+            cps = up ? 6 : 0;
+        }
+        else if (!up && cps <= 3) {
+            cps = 0;
+        }
+        else {
+            cps = std::clamp(cps + (up ? 1 : -1), 3, 20);
+        }
+        Mod::get()->setSettingValue<int64_t>("wave-rate-cps", cps);
+        refresh();
     }
 
     void onTps(CCObject* sender) {

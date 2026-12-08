@@ -514,6 +514,26 @@
 				"F11"
 			]
 		},
+		"wave-rate-cps": {
+			"type": "int",
+			"name": "Wave tap rate (taps/sec)",
+			"description": "0 = off. Otherwise wave taps are held to this rate: a press that comes sooner than one gap after the last is held back to it, and its release by the same amount, so tap length stays the same. Slower taps are left alone, so set it to your slowest steady rate. While on, wave prediction is not used, inputs are only re-timed.",
+			"default": 0,
+			"min": 0,
+			"max": 20,
+			"control": {
+				"slider": true,
+				"slider-step": 1
+			}
+		},
+		"wave-rate-window": {
+			"type": "int",
+			"name": "Wave tap rate: max hold-back (ticks)",
+			"description": "The most a tap may be held back to fit the rate. Bigger evens out more but adds more delay; past this the tap just goes. 4 ticks = 1 frame at 60fps.",
+			"default": 12,
+			"min": 2,
+			"max": 40
+		},
 		"tps": {
 			"type": "int",
 			"name": "Physics TPS",
