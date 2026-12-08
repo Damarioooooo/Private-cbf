@@ -3101,7 +3101,7 @@ namespace {
         // v2.26: some orbs only work when clicked at a specific moment inside them (levels
         // like Orbit). The ghost's orb clicks are also tried 3 and 6 ticks into the orb.
         if (buf.orbTiming && best < stopAt && !clickOverTime()) {
-            for (int late : { 3, 6 }) {
+            for (int late : { 2, 4, 6, 9 }) {
                 buf.orbClick = true;
                 buf.orbClickDelay = st(late);
                 SimEnd lateEnd;
@@ -3272,7 +3272,7 @@ namespace {
         auto tryAt = [&](int k, bool* used) {
             int best = -1;
             *used = false;
-            for (int late : { 0, 3, 6, 10 }) {
+            for (int late : { 0, 2, 4, 6, 8, 11 }) {
                 buf.orbClickDelay = st(late);
                 int ret = simulate(layer, p1, p2, dual, k, true, horizon, releaseAfter, horizon, &end);
                 buf.orbClickDelay = 0;
@@ -4494,7 +4494,7 @@ namespace {
         if (anyWave) {
             horizon = fullWaveHorizon(mini);
         }
-        int maxDelay = st(anyWave ? buf.ticksWave : (anyShip ? std::clamp(buf.shipMaxDelay, 0, 16) : buf.ticksAll));
+        int maxDelay = st(anyWave ? buf.ticksWave : (anyShip ? std::clamp(buf.shipMaxDelay, 0, 80) : buf.ticksAll));
         if (buf.lowLatency) {
             maxDelay = std::min(maxDelay, st(4));  // at most 1 frame (60 fps) of delay
         }
