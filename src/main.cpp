@@ -800,6 +800,13 @@ namespace {
             if (interval > 0.0) {
                 budget = std::min(budget, std::max(4.0, interval));
             }
+            // tester build: with no-hitch searches on, one slice of a search takes at most
+            // about 40% of a frame (never under 2.5 ms); what it didn't finish goes on next
+            // tick (more resumes, below), so the long searches are spread over frames instead
+            // of landing as one fps spike
+            if (buf.noHitch && interval > 0.0) {
+                budget = std::min(budget, std::max(2.5, interval * 0.4));
+            }
             if (interval > 0.0 && frame > std::max(interval * 2.0, 20.0)) {
                 budget = std::min(budget, 4.0);
             }
@@ -3450,7 +3457,7 @@ namespace {
     // set while a search is going on from a previous tick
     bool resumeNow = false;
     QueuedInput resumeEntry {};
-    constexpr int MAX_RESUMES = 4;
+    constexpr int MAX_RESUMES = 8;
 
     // v2.7 wave scoring, the wave version of the cube's "landed safely". A wave never
     // lands, so a run that keeps going one way eventually hits a wall even in a normal
