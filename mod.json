@@ -528,9 +528,9 @@
 		"ship-assist-hold": {
 			"type": "int",
 			"name": "Ship assist: hold length (ticks)",
-			"description": "A finger held this long or longer is a real hold (no pulse), so you can still climb. Keep it above the pulse length.",
-			"default": 40,
-			"min": 8,
+			"description": "0 = off (default): holding never becomes a real hold, every press is one pulse. Otherwise a finger held this long or longer is a real hold (no pulse), so you can still climb; keep it above the pulse length.",
+			"default": 0,
+			"min": 0,
 			"max": 120
 		},
 		"tps": {

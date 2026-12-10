@@ -10548,7 +10548,7 @@ namespace online {
         bool real = buf.realInput;
         if (a.phase == 1) {
             ++a.t;
-            if (real && a.t >= st(std::clamp(a.hold, 8, 120))) {
+            if (real && a.hold > 0 && a.t >= st(std::clamp(a.hold, 8, 120))) {
                 a.phase = 3;
                 return false;
             }
