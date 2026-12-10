@@ -11192,7 +11192,7 @@ private:
                 float dur = 7.f + rnd() * 8.f;
                 flake->setPosition({ x, rnd() * H });
                 flake->runAction(CCRepeatForever::create(CCSequence::create(CCMoveBy::create(dur, { drift, -(H + 20.f) }),
-                    CCPlace::create({ x, H + 10.f }), nullptr)));
+                    CCMoveBy::create(0.f, { -drift, H + 20.f }), nullptr)));
                 clip->addChild(flake);
             }
         }
