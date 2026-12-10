@@ -136,10 +136,10 @@
 		"orb-align-ticks": {
 			"type": "int",
 			"name": "Orb alignment: max delay (ticks)",
-			"description": "How early a press may be and still be moved onto the orb. 16 ticks = 4 frames at 60fps. Up to 80 ticks (20 frames).",
+			"description": "How early a press may be and still be moved onto the orb. 16 ticks = 4 frames at 60fps.",
 			"default": 16,
 			"min": 1,
-			"max": 80
+			"max": 64
 		},
 		"wave-v46": {
 			"type": "bool",
@@ -228,15 +228,15 @@
 		"ship-max-delay": {
 			"type": "int",
 			"name": "Ship: max delay (ticks)",
-			"description": "Ship's own max delay, used instead of the stage (key 6). Ship has momentum, so small delays are usually enough; up to 20 frames (80 ticks). 4 ticks = 1 frame at 60fps.",
+			"description": "Ship's own max delay, used instead of the stage (key 6). Ship has momentum, so small delays are enough and big ones feel laggy. 4 ticks = 1 frame at 60fps.",
 			"default": 4,
 			"min": 0,
-			"max": 80
+			"max": 16
 		},
 		"orb-timing": {
 			"type": "bool",
 			"name": "Orb timing",
-			"description": "For orbs that only work at a specific moment inside them: a press already inside an orb that would crash is moved 1-6 ticks later in the orb if that survives, the orb timing that worked at a spot before is tried first, and predictions also try clicking later orbs 2, 4, 6 and 9 ticks into them.",
+			"description": "For orbs that only work at a specific moment inside them: a press already inside an orb that would crash is moved 1-6 ticks later in the orb if that survives, the orb timing that worked at a spot before is tried first, and predictions also try clicking later orbs 3 and 6 ticks into them.",
 			"default": true
 		},
 		"cube-late-crash": {
@@ -262,7 +262,7 @@
 		"no-hitch-searches": {
 			"type": "bool",
 			"name": "No-hitch searches",
-			"description": "When a search runs out of time before it tried every delay, your click waits one tick and the search goes on from there with fresh time (up to 8 times), instead of giving up on the save. The delays it already tried all crashed, so waiting a tick loses nothing, and busy parts don't stutter from long searches. If it still finds no save, the click goes through then. A new input of yours meanwhile ends the search. Turn off if clicks in busy parts feel late.",
+			"description": "When a search runs out of time before it tried every delay, your click waits one tick and the search goes on from there with fresh time (up to 4 times), instead of giving up on the save. The delays it already tried all crashed, so waiting a tick loses nothing, and busy parts don't stutter from long searches. If it still finds no save, the click goes through then. A new input of yours meanwhile ends the search. Turn off if clicks in busy parts feel late.",
 			"default": true
 		},
 		"plan-next-click": {
@@ -513,26 +513,6 @@
 			"default": [
 				"F11"
 			]
-		},
-		"wave-rate-cps": {
-			"type": "int",
-			"name": "Wave tap rate (taps/sec)",
-			"description": "0 = off. Otherwise wave taps are held to this rate: a press that comes sooner than one gap after the last is held back to it, and its release by the same amount, so tap length stays the same. Slower taps are left alone, so set it to your slowest steady rate. While on, wave prediction is not used, inputs are only re-timed.",
-			"default": 0,
-			"min": 0,
-			"max": 20,
-			"control": {
-				"slider": true,
-				"slider-step": 1
-			}
-		},
-		"wave-rate-window": {
-			"type": "int",
-			"name": "Wave tap rate: max hold-back (ticks)",
-			"description": "The most a tap may be held back to fit the rate. Bigger evens out more but adds more delay; past this the tap just goes. 4 ticks = 1 frame at 60fps.",
-			"default": 12,
-			"min": 2,
-			"max": 40
 		},
 		"tps": {
 			"type": "int",

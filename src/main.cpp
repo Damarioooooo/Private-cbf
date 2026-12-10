@@ -800,13 +800,6 @@ namespace {
             if (interval > 0.0) {
                 budget = std::min(budget, std::max(4.0, interval));
             }
-            // tester build: with no-hitch searches on, one slice of a search takes at most
-            // about 40% of a frame (never under 2.5 ms); what it didn't finish goes on next
-            // tick (more resumes, below), so the long searches are spread over frames instead
-            // of landing as one fps spike
-            if (buf.noHitch && interval > 0.0) {
-                budget = std::min(budget, std::max(2.5, interval * 0.4));
-            }
             if (interval > 0.0 && frame > std::max(interval * 2.0, 20.0)) {
                 budget = std::min(budget, 4.0);
             }
@@ -2401,15 +2394,8 @@ namespace {
         memoryDirty = false;
     }
 
-    // tester build: spots (slice and press / release) where a whole search found no save. The next
-    // time you reach the same spot the search gets less of the time budget, so a spot that can't
-    // be saved doesn't burn the full budget on every attempt (the stutter that grew with
-    // the sim budget). Cleared with the level memory; a spot that does get a save is forgotten.
-    std::unordered_map<int, int> failSpots;
-
     void loadMemory(GJGameLevel* level) {
         memory.clear();
-        failSpots.clear();
         memoryDirty = false;
         memoryUpdates = 0;
         pending.active = false;
@@ -3115,7 +3101,7 @@ namespace {
         // v2.26: some orbs only work when clicked at a specific moment inside them (levels
         // like Orbit). The ghost's orb clicks are also tried 3 and 6 ticks into the orb.
         if (buf.orbTiming && best < stopAt && !clickOverTime()) {
-            for (int late : { 2, 4, 6, 9 }) {
+            for (int late : { 3, 6 }) {
                 buf.orbClick = true;
                 buf.orbClickDelay = st(late);
                 SimEnd lateEnd;
@@ -3266,7 +3252,7 @@ namespace {
     // half a tick ahead / behind.
     int alignOrb(PlayLayer* layer, PlayerObject* p1, PlayerObject* p2, bool dual, int horizon, int releaseAfter, int learned, int maxDelay,
         int* landed) {
-        int window = st(std::clamp(buf.orbWindow, 1, 80));
+        int window = st(std::clamp(buf.orbWindow, 1, 64));
         int found = 0;
         SimEnd end;
         buf.orbClick = false;  // the press being tested is the orb click
@@ -3286,7 +3272,7 @@ namespace {
         auto tryAt = [&](int k, bool* used) {
             int best = -1;
             *used = false;
-            for (int late : { 0, 2, 4, 6, 8, 11 }) {
+            for (int late : { 0, 3, 6, 10 }) {
                 buf.orbClickDelay = st(late);
                 int ret = simulate(layer, p1, p2, dual, k, true, horizon, releaseAfter, horizon, &end);
                 buf.orbClickDelay = 0;
@@ -3457,7 +3443,7 @@ namespace {
     // set while a search is going on from a previous tick
     bool resumeNow = false;
     QueuedInput resumeEntry {};
-    constexpr int MAX_RESUMES = 8;
+    constexpr int MAX_RESUMES = 4;
 
     // v2.7 wave scoring, the wave version of the cube's "landed safely". A wave never
     // lands, so a run that keeps going one way eventually hits a wall even in a normal
@@ -4305,19 +4291,6 @@ namespace {
         return text;
     }
 
-    // tester build: wave tap rate. With "wave-rate-cps" above 0, wave presses are re-timed so
-    // they come at most that often: a press that comes sooner than one gap after the last one is held
-    // back to it (at most "wave-rate-window" ticks), and its release is held back by the same
-    // amount, so the taps keep their length. Slower taps are left alone (they can't be sped up).
-    // Wave prediction is not used while this is on, the input is only re-timed.
-    struct WaveRate {
-        int clock = 0;                // physics steps, counted in deliverPending
-        int lastPress = -100000;      // when the last press goes (or went) to the game
-        int lastRealPress = -100000;  // when you really pressed it
-        int lastDue = -100000;        // when the last input of any kind goes to the game
-        int shift = 0;                // how much the current tap was held back
-    } waveRate;
-
     bool intercept(GJBaseGameLayer* self, bool down, bool isPlayer1) {
         ClickTimer timer;
         clickBudget();
@@ -4422,45 +4395,6 @@ namespace {
         bool anyWave = p1Wave || (p2 && p2->m_isDart);
         bool mini = (p1Wave && p1->m_vehicleSize < 1.f) || (p2 && p2->m_isDart && p2->m_vehicleSize < 1.f);
 
-        if (anyWave && !resuming) {
-            int cps = static_cast<int>(Mod::get()->getSettingValue<int64_t>("wave-rate-cps"));
-            if (cps > 0) {
-                int gap = st(std::max(1, static_cast<int>(std::lround(240.0 / cps))));
-                int window = st(std::clamp(static_cast<int>(Mod::get()->getSettingValue<int64_t>("wave-rate-window")), 2, 40));
-                int now = waveRate.clock;
-                int fire = 0;
-                if (down) {
-                    // a long pause starts fresh; otherwise the press goes one gap after the last one
-                    if (now - waveRate.lastRealPress <= gap * 3) {
-                        fire = std::clamp(waveRate.lastPress + gap - now, 0, window);
-                    }
-                    waveRate.shift = fire;
-                    waveRate.lastRealPress = now;
-                }
-                else {
-                    fire = waveRate.shift;
-                }
-                // inputs keep their order: after anything still waiting, and after the last one sent
-                if (!buf.queue.empty()) {
-                    fire = std::max(fire, buf.queue.back().ticksLeft + 1);
-                }
-                fire = std::max(fire, waveRate.lastDue + 1 - now);
-                waveRate.lastDue = now + fire;
-                if (down) {
-                    waveRate.lastPress = now + fire;
-                }
-                if (buf.explain && fire > 0) {
-                    say("wave rate: {} held back {}t ({} cps)", down ? "press" : "release", fire, cps);
-                }
-                if (fire <= 0 && buf.queue.empty()) {
-                    buf.appliedInput = down;
-                    return false;
-                }
-                queueInput(std::max(fire, 0), down);
-                return true;
-            }
-        }
-
         // Wave spam: don't fight fast inputs. Counted for every input, including ones made
         // while a delayed input is waiting (v2.5.1 skipped those, so a spam that started
         // with a buffered click never reached the streak and its taps got collapsed).
@@ -4560,7 +4494,7 @@ namespace {
         if (anyWave) {
             horizon = fullWaveHorizon(mini);
         }
-        int maxDelay = st(anyWave ? buf.ticksWave : (anyShip ? std::clamp(buf.shipMaxDelay, 0, 80) : buf.ticksAll));
+        int maxDelay = st(anyWave ? buf.ticksWave : (anyShip ? std::clamp(buf.shipMaxDelay, 0, 16) : buf.ticksAll));
         if (buf.lowLatency) {
             maxDelay = std::min(maxDelay, st(4));  // at most 1 frame (60 fps) of delay
         }
@@ -4611,7 +4545,7 @@ namespace {
             SimEnd probeEnd;
             buf.skipPress = true;
             buf.orbClick = false;
-            int window = st(std::clamp(buf.orbWindow, 1, 80));
+            int window = st(std::clamp(buf.orbWindow, 1, 64));
             simulate(layer, p1, p2, dual, 0, true, window + 2, -1, window + 2, &probeEnd);
             buf.skipPress = false;
             buf.orbClick = buf.assumeOrbs;
@@ -4810,13 +4744,6 @@ namespace {
             return false;
         }
 
-        int failKey = slice * 2 + (down ? 1 : 0);
-        {
-            auto failIt = failSpots.find(failKey);
-            if (failIt != failSpots.end() && failIt->second >= 1) {
-                buf.budgetMs = std::max(1.0, buf.budgetMs * (failIt->second >= 2 ? 0.25 : 0.5));
-            }
-        }
         int landed = 0;
         int saved = 0;
         bool fromMemory = false;
@@ -4886,15 +4813,12 @@ namespace {
             return true;
         }
         if (saved <= 0) {
-            failSpots[failKey] = std::min(failSpots[failKey] + 1, 3);
             say("no save: {}{} dies in {}t (max {}t, best +{}t -> {}t of {}){}", down ? "press" : "release", tickTag, base, maxDelay,
                 dbgBestK, dbgBestRet, horizon, !crashFixed ? "" : base < st(30) ? " - too late: waiting only makes it crash sooner" : " - same crash at any timing (next obstacle)");
             decided(layer, p1, p2, dual, 0, down, horizon, releaseAfter);
             buf.appliedInput = down;
             return false;
         }
-
-        failSpots.erase(failKey);
 
         // v2.28 robustness check. A save can work in the exact predicted conditions and still
         // fail for real, because a real run is always a hair off (a fraction of a tick, a bit
@@ -7072,10 +6996,6 @@ namespace online {
             return survived;
         }
         int last = rel.empty() ? -1 : rel.back();
-        // tester build: in wave / ship the next flip comes at least 8 ticks (2 frames at 60 fps,
-        // a 30 cps cap) after the last one. The search tried flips 1-2 ticks apart, which is how
-        // autoplay came to click far faster than a player can
-        int minGap = c.holdMode ? st(8) : 1;
         // orbs touched before the crash: try a tap right on them first (a press while touching it)
         std::vector<int> orbTicks;
         for (auto const& [r, t] : buf.orbTouches) {
@@ -7128,9 +7048,9 @@ namespace online {
         }
         for (int back : backs) {
             int t = survived - st(back);
-            if (t < last + minGap) {
+            if (t <= last) {
                 if (back == backs.front()) {
-                    t = last + minGap;  // at least try the very next allowed tick
+                    t = last + 1;  // at least try the very next tick
                 }
                 else {
                     break;
@@ -7159,7 +7079,7 @@ namespace online {
                     return r;
                 }
             }
-            if (t == last + minGap) {
+            if (t == last + 1) {
                 break;
             }
         }
@@ -7171,7 +7091,6 @@ namespace online {
     // the crash and further and further back (a short tap, a long tap or a hold outside wave / ship)
     void enqueueChildren(PlanCtx const& c, std::vector<int> const& plan, int survived, std::vector<std::pair<void*, int>> const& orbs) {
         int lastRel = plan.empty() ? -1 : plan.back() - tickCount;
-        int minGap = c.holdMode ? st(8) : 1;  // tester build: see planSearch
         auto push = [&](std::vector<int> child) {
             if (autoplay.seen.insert(child).second) {
                 autoplay.queue.push_back({ survived, std::move(child) });
@@ -7206,7 +7125,7 @@ namespace online {
             backs.push_back(b);
         }
         for (int back : backs) {
-            int t = std::max(survived - st(back), lastRel + minGap);
+            int t = std::max(survived - st(back), lastRel + 1);
             if (t < 0 || t > survived || banned(t)) {
                 continue;
             }
@@ -7225,7 +7144,7 @@ namespace online {
                 child.push_back(tickCount + t);
                 push(std::move(child));
             }
-            if (t == lastRel + minGap) {
+            if (t == lastRel + 1) {
                 break;
             }
         }
@@ -10545,7 +10464,6 @@ namespace online {
     }
 
     void deliverPending(PlayLayer* layer, PlayerObject* player) {
-        ++waveRate.clock;
         if (buf.sinceInput <= 998) {
             ++buf.sinceInput;
         }
@@ -10866,7 +10784,6 @@ private:
     CCMenu* m_pageMenu = nullptr;
     CCLabelBMFont* m_chip = nullptr;
     CCLabelBMFont* m_tpsLabel = nullptr;
-    CCLabelBMFont* m_rateLabel = nullptr;
     CCLabelBMFont* m_scaleLabel = nullptr;
     CCLabelBMFont* m_opacityLabel = nullptr;
     std::vector<Option const*> m_options;
@@ -11824,9 +11741,6 @@ private:
         y -= 19.f;
         row("Physics TPS");
         m_tpsLabel = stepper({ x + colW - 9.f, y }, menu_selector(BufferMenu::onTps));
-        y -= 19.f;
-        row("Wave Tap Rate");
-        m_rateLabel = stepper({ x + colW - 9.f, y }, menu_selector(BufferMenu::onWaveRate));
         y -= 17.f;
         label(m_page, "Helpers", 0.44f, m_text, { x + 9.f, y }, { 0.f, 0.5f });
         // the helper rows share what's left of the card, down to its bottom edge
@@ -11856,7 +11770,7 @@ private:
         if (m_page) {
             m_page->removeFromParent();
         }
-        m_tpsLabel = m_scaleLabel = m_opacityLabel = m_rateLabel = nullptr;
+        m_tpsLabel = m_scaleLabel = m_opacityLabel = nullptr;
         m_modeValues.fill(nullptr);
         m_options.clear();
         m_switches.clear();
@@ -12027,10 +11941,6 @@ private:
     void refresh() {
         if (m_tpsLabel) {
             m_tpsLabel->setString(fmt::format("{}", Mod::get()->getSettingValue<int64_t>("tps")).c_str());
-        }
-        if (m_rateLabel) {
-            int cps = static_cast<int>(Mod::get()->getSettingValue<int64_t>("wave-rate-cps"));
-            m_rateLabel->setString(cps > 0 ? fmt::format("{} cps", cps).c_str() : "off");
         }
         if (m_scaleLabel) {
             m_scaleLabel->setString(fmt::format("{:.1f}x", Mod::get()->getSavedValue<float>("ui-scale", 1.f)).c_str());
@@ -12346,22 +12256,6 @@ private:
         saveModeTicks();
         say("{}: {:g} frames", MODE_NAMES[mode], buf.modeTicks[mode] * TICK);
         refreshModes();
-    }
-
-    void onWaveRate(CCObject* sender) {
-        int cps = static_cast<int>(Mod::get()->getSettingValue<int64_t>("wave-rate-cps"));
-        bool up = sender->getTag() > 0;
-        if (cps <= 0) {
-            cps = up ? 6 : 0;
-        }
-        else if (!up && cps <= 3) {
-            cps = 0;
-        }
-        else {
-            cps = std::clamp(cps + (up ? 1 : -1), 3, 20);
-        }
-        Mod::get()->setSettingValue<int64_t>("wave-rate-cps", cps);
-        refresh();
     }
 
     void onTps(CCObject* sender) {
