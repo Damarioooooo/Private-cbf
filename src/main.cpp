@@ -10708,9 +10708,10 @@ class BufferMenu : public geode::Popup {
     };
 
 public:
-    static constexpr ccColor3B ACCENTS[] = { { 166, 107, 255 }, { 90, 150, 255 }, { 50, 200, 225 }, { 80, 205, 120 },
+    // tester build, Christmas theme: red, pine green and gold first; evergreen and wine backgrounds first
+    static constexpr ccColor3B ACCENTS[] = { { 222, 44, 56 }, { 46, 160, 86 }, { 240, 196, 80 }, { 80, 205, 120 },
         { 255, 160, 60 }, { 255, 95, 140 } };
-    static constexpr ccColor3B BACKS[] = { { 18, 12, 34 }, { 10, 16, 38 }, { 8, 26, 30 }, { 10, 28, 14 }, { 34, 20, 10 },
+    static constexpr ccColor3B BACKS[] = { { 12, 34, 22 }, { 40, 10, 16 }, { 8, 26, 30 }, { 10, 28, 14 }, { 34, 20, 10 },
         { 24, 24, 28 }, { 30, 14, 38 } };
 
     static ccColor3B hueColor(int hue) {
@@ -10731,7 +10732,7 @@ public:
 
     static ccColor3B accentColor() {
         if (!Mod::get()->hasSavedValue("ui-accent")) {
-            return { 255, 46, 59 };  // v3.2: the website's red
+            return { 222, 44, 56 };  // Christmas red
         }
         int i = Mod::get()->getSavedValue<int>("ui-accent", 0);
         if (i >= 0 && i < static_cast<int>(std::size(ACCENTS))) {
@@ -11148,7 +11149,7 @@ private:
         auto* clip = CCClippingNode::create(stencil);
         m_frame->addChild(clip, -2);
         ccColor3B back = Mod::get()->hasSavedValue("ui-bg") ? BACKS[std::clamp(m_bg, 0, static_cast<int>(std::size(BACKS)) - 1)]
-                                                             : ccColor3B { 20, 20, 24 };  // v3.2: the website's near-black
+                                                             : ccColor3B { 12, 34, 22 };  // Christmas: deep evergreen
         GLubyte a = static_cast<GLubyte>(253 * opacity);
         CCLayerGradient* sky = nullptr;
         if (m_light) {
@@ -11178,6 +11179,22 @@ private:
                 scan->drawSegment({ 0.f, y }, { W, y }, 0.35f, { 0.f, 0.f, 0.f, 0.28f });
             }
             clip->addChild(scan);
+        }
+        {
+            // Christmas: a little snow falling slowly (simple white dots, two sizes)
+            for (int i = 0; i < 38; ++i) {
+                float size = i % 3 == 0 ? 2.2f : 1.3f;
+                auto* flake = CCLayerColor::create({ 255, 255, 255, 255 }, size, size);
+                flake->setColor(m_light ? ccColor3B { 150, 180, 215 } : ccColor3B { 255, 255, 255 });
+                flake->setOpacity(static_cast<GLubyte>(120 + rnd() * 110));
+                float x = rnd() * W;
+                float drift = (rnd() - 0.5f) * 26.f;
+                float dur = 7.f + rnd() * 8.f;
+                flake->setPosition({ x, rnd() * H });
+                flake->runAction(CCRepeatForever::create(CCSequence::create(CCMoveBy::create(dur, { drift, -(H + 20.f) }),
+                    CCPlace::create({ x, H + 10.f }), nullptr)));
+                clip->addChild(flake);
+            }
         }
         if (false) {
             // (the old stars, drifting slowly, twinkling)
