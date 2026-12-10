@@ -10361,9 +10361,13 @@ namespace online {
             why("not practice mode and 'Auto-release in normal runs' is off");
             return;
         }
-        if (!buf.queue.empty() || !buf.realInput || !buf.appliedInput || !buf.isPlayer1 || !buf.ghost1) {
+        // tester build: the last input isn't required to be flagged player 1's any more. This device sends
+        // a single-player touch as the other side, so auto-release never fired ('the last input
+        // wasn't player 1's'). sendButton() releases the same side that was pressed, and
+        // two-player levels are still left alone below.
+        if (!buf.queue.empty() || !buf.realInput || !buf.appliedInput || !buf.ghost1) {
             why(!buf.queue.empty() ? "an input is still waiting in the queue" : (!buf.appliedInput ? "the game isn't holding (a delayed or swallowed press)" :
-                (!buf.isPlayer1 ? "the last input wasn't player 1's" : (!buf.ghost1 ? "no ghost player exists" : "you aren't holding"))));
+                (!buf.ghost1 ? "no ghost player exists" : "you aren't holding")));
             return;
         }
         if (layer->m_level && layer->m_level->m_twoPlayerMode) {
@@ -10427,7 +10431,7 @@ namespace online {
         if (!layer->m_isPracticeMode && !buf.autoNormalRuns) {
             return;
         }
-        if (!buf.queue.empty() || buf.realInput || buf.appliedInput || !buf.isPlayer1 || !buf.ghost1) {
+        if (!buf.queue.empty() || buf.realInput || buf.appliedInput || (!buf.isPlayer1 && layer->m_level && layer->m_level->m_twoPlayerMode) || !buf.ghost1) {
             return;
         }
         if (layer->m_level && layer->m_level->m_twoPlayerMode) {
