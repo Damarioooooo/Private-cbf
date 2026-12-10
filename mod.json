@@ -514,24 +514,16 @@
 		"ship-assist": {
 			"type": "bool",
 			"name": "Ship assist (even taps)",
-			"description": "You tap yourself; every tap becomes the same short pulse however long your finger stays down, so each tap pushes the ship the same amount and only your rhythm steers it. A finger held longer than the hold length below goes through as a normal hold (to climb). Presses the pulse's end on the player itself, so it works with Click Between Frames. Practice mode only, unless 'Auto-release in normal runs' is on. Runs with this aren't legit.",
+			"description": "You tap and hold yourself. A tap shorter than the minimum tap length below is stretched to it (your release waits), so every tap lifts the ship at least that much and your taps come out even. A press you keep down is never cut: holding works as normal. The stretched release is sent on the player itself, so it works with Click Between Frames. Practice mode only, unless 'Auto-release in normal runs' is on. Runs with this aren't legit.",
 			"default": false
 		},
 		"ship-assist-pulse": {
 			"type": "int",
-			"name": "Ship assist: pulse length (ticks)",
-			"description": "How long each tap lasts. Longer = every tap lifts the ship more. 4 ticks = 1 frame at 60fps. If the ship sinks with your usual rhythm, raise it; if it rises, lower it.",
-			"default": 8,
+			"name": "Ship assist: minimum tap length (ticks)",
+			"description": "Taps shorter than this are stretched to it. 4 ticks = 1 frame at 60fps; 12 = 3 frames (50 ms). If the ship sinks with your usual rhythm, raise it; if it rises, lower it.",
+			"default": 12,
 			"min": 1,
 			"max": 40
-		},
-		"ship-assist-hold": {
-			"type": "int",
-			"name": "Ship assist: hold length (ticks)",
-			"description": "0 = off (default): holding never becomes a real hold, every press is one pulse. Otherwise a finger held this long or longer is a real hold (no pulse), so you can still climb; keep it above the pulse length.",
-			"default": 0,
-			"min": 0,
-			"max": 120
 		},
 		"tps": {
 			"type": "int",

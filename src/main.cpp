@@ -10492,19 +10492,17 @@ namespace online {
         }
     }
 
-    // tester build: ship assist = a tap shaper. You tap yourself; every tap becomes the same short
-    // pulse (the "pulse" length), however long your finger really stays down, so each tap
-    // pushes the ship the same amount and only your rhythm steers it. A finger held longer than
-    // the "hold" length is passed through as a normal hold (to climb). Your release is swallowed while
-    // the pulse is running, and the pulse ends on the player itself (like autoplay does), not
+    // tester build: ship assist = a minimum tap length. You tap and hold yourself; a tap shorter than
+    // the "pulse" length is stretched to it (your release waits until the pulse is over), so every
+    // tap lifts the ship at least that much. A press you keep down longer is never cut: it's
+    // a normal hold. The stretched release is sent on the player itself (like autoplay does), not
     // through the game's button handling, so Click Between Frames doesn't move or double it.
     struct ShipAssist {
-        int phase = 0;      // 0 off, 1 pulse running, 2 pulse over (finger still down), 3 held through
+        int phase = 0;      // 0 off, 1 pulse running (your release, if it came, is waiting)
         int t = 0;          // steps since the press
         int age = 1000;
         bool enabled = false;
-        int pulse = 8;
-        int hold = 40;
+        int pulse = 12;
     } shipAssist;
 
     bool shipAssistAllowed(PlayLayer* layer) {
@@ -10513,7 +10511,6 @@ namespace online {
             a.age = 0;
             a.enabled = Mod::get()->getSettingValue<bool>("ship-assist");
             a.pulse = static_cast<int>(Mod::get()->getSettingValue<int64_t>("ship-assist-pulse"));
-            a.hold = static_cast<int>(Mod::get()->getSettingValue<int64_t>("ship-assist-hold"));
         }
         auto* p1 = layer ? layer->m_player1 : nullptr;
         return a.enabled && p1 && p1->m_isShip && !p1->m_isDead && !layer->m_isPlatformer &&
@@ -10521,7 +10518,7 @@ namespace online {
             !(layer->m_level && layer->m_level->m_twoPlayerMode);
     }
 
-    // called for every input before the buffer sees it: true = swallowed
+    // called for every input before the buffer sees it: true = swallowed (your release came too early)
     bool shipAssistIntercept(PlayLayer* layer, bool down) {
         auto& a = shipAssist;
         if (!shipAssistAllowed(layer)) {
@@ -10533,7 +10530,7 @@ namespace online {
             a.t = 0;
             return false;
         }
-        return a.phase == 1 || a.phase == 2;
+        return a.phase == 1;
     }
 
     bool shipAssistStep(PlayLayer* layer) {
@@ -10545,30 +10542,16 @@ namespace online {
             a.phase = 0;
             return false;
         }
-        bool real = buf.realInput;
-        if (a.phase == 1) {
-            ++a.t;
-            if (real && a.hold > 0 && a.t >= st(std::clamp(a.hold, 8, 120))) {
-                a.phase = 3;
-                return false;
-            }
-            if (a.t >= st(std::clamp(a.pulse, 1, 40))) {
-                autoplayButton(layer, false);
-                a.phase = real ? 2 : 0;
-            }
+        ++a.t;
+        if (a.t < st(std::clamp(a.pulse, 1, 40))) {
+            return true;  // the pulse is still running: the game keeps its press
+        }
+        a.phase = 0;
+        if (!buf.realInput) {
+            autoplayButton(layer, false);  // the release that was waiting
             return true;
         }
-        if (a.phase == 2) {
-            if (!real) {
-                a.phase = 0;
-                return false;
-            }
-            return true;
-        }
-        if (!real) {
-            a.phase = 0;
-        }
-        return false;
+        return false;  // still down: a normal hold from here
     }
 
     void deliverPending(PlayLayer* layer, PlayerObject* player) {
