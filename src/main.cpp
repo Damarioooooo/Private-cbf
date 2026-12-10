@@ -7072,6 +7072,10 @@ namespace online {
             return survived;
         }
         int last = rel.empty() ? -1 : rel.back();
+        // tester build: in wave / ship the next flip comes at least 8 ticks (2 frames at 60 fps,
+        // a 30 cps cap) after the last one. The search tried flips 1-2 ticks apart, which is how
+        // autoplay came to click far faster than a player can
+        int minGap = c.holdMode ? st(8) : 1;
         // orbs touched before the crash: try a tap right on them first (a press while touching it)
         std::vector<int> orbTicks;
         for (auto const& [r, t] : buf.orbTouches) {
@@ -7124,9 +7128,9 @@ namespace online {
         }
         for (int back : backs) {
             int t = survived - st(back);
-            if (t <= last) {
+            if (t < last + minGap) {
                 if (back == backs.front()) {
-                    t = last + 1;  // at least try the very next tick
+                    t = last + minGap;  // at least try the very next allowed tick
                 }
                 else {
                     break;
@@ -7155,7 +7159,7 @@ namespace online {
                     return r;
                 }
             }
-            if (t == last + 1) {
+            if (t == last + minGap) {
                 break;
             }
         }
@@ -7167,6 +7171,7 @@ namespace online {
     // the crash and further and further back (a short tap, a long tap or a hold outside wave / ship)
     void enqueueChildren(PlanCtx const& c, std::vector<int> const& plan, int survived, std::vector<std::pair<void*, int>> const& orbs) {
         int lastRel = plan.empty() ? -1 : plan.back() - tickCount;
+        int minGap = c.holdMode ? st(8) : 1;  // tester build: see planSearch
         auto push = [&](std::vector<int> child) {
             if (autoplay.seen.insert(child).second) {
                 autoplay.queue.push_back({ survived, std::move(child) });
@@ -7201,7 +7206,7 @@ namespace online {
             backs.push_back(b);
         }
         for (int back : backs) {
-            int t = std::max(survived - st(back), lastRel + 1);
+            int t = std::max(survived - st(back), lastRel + minGap);
             if (t < 0 || t > survived || banned(t)) {
                 continue;
             }
@@ -7220,7 +7225,7 @@ namespace online {
                 child.push_back(tickCount + t);
                 push(std::move(child));
             }
-            if (t == lastRel + 1) {
+            if (t == lastRel + minGap) {
                 break;
             }
         }
