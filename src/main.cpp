@@ -4291,6 +4291,8 @@ namespace {
         return text;
     }
 
+    bool shipAssistIntercept(PlayLayer* layer, bool down);
+
     bool intercept(GJBaseGameLayer* self, bool down, bool isPlayer1) {
         ClickTimer timer;
         clickBudget();
@@ -4337,6 +4339,9 @@ namespace {
         if (!resuming) {
             buf.isPlayer1 = isPlayer1;
             buf.realInput = down;
+            if (shipAssistIntercept(layer, down)) {
+                return true;
+            }
         }
         if (buf.autoReleased && !resuming) {
             // the game already let go for you: your real release has nothing left to do
@@ -10487,84 +10492,83 @@ namespace online {
         }
     }
 
-    // tester build: ship assist. While you hold in ship for a moment, the mod takes the button and
-    // pulses it to keep the ship at the height it had then (straight fly). Let go to fall, press again
-    // to set a new line. It presses on the player itself (like autoplay), not through the game's
-    // button handling, so Click Between Frames doesn't move or double those presses. It gives up when
-    // the ship gets more than 3 blocks from its line (a slope, a pad) until you let go.
+    // tester build: ship assist = a tap shaper. You tap yourself; every tap becomes the same short
+    // pulse (the "pulse" length), however long your finger really stays down, so each tap
+    // pushes the ship the same amount and only your rhythm steers it. A finger held longer than
+    // the "hold" length is passed through as a normal hold (to climb). Your release is swallowed while
+    // the pulse is running, and the pulse ends on the player itself (like autoplay does), not
+    // through the game's button handling, so Click Between Frames doesn't move or double it.
     struct ShipAssist {
-        bool on = false;
-        bool gaveUp = false;
-        bool pressed = false;
-        int held = 0;
-        double targetY = 0.0;
-        double lastY = 0.0;
-        bool haveLast = false;
+        int phase = 0;      // 0 off, 1 pulse running, 2 pulse over (finger still down), 3 held through
+        int t = 0;          // steps since the press
         int age = 1000;
         bool enabled = false;
-        int engage = 40;
-        int look = 12;
+        int pulse = 8;
+        int hold = 40;
     } shipAssist;
 
-    bool shipAssistStep(PlayLayer* layer, PlayerObject* p1) {
+    bool shipAssistAllowed(PlayLayer* layer) {
         auto& a = shipAssist;
         if (++a.age > 60) {
             a.age = 0;
             a.enabled = Mod::get()->getSettingValue<bool>("ship-assist");
-            a.engage = static_cast<int>(Mod::get()->getSettingValue<int64_t>("ship-assist-delay"));
-            a.look = static_cast<int>(Mod::get()->getSettingValue<int64_t>("ship-assist-look"));
+            a.pulse = static_cast<int>(Mod::get()->getSettingValue<int64_t>("ship-assist-pulse"));
+            a.hold = static_cast<int>(Mod::get()->getSettingValue<int64_t>("ship-assist-hold"));
         }
-        auto stop = [&]() {
-            if (a.on) {
-                a.on = false;
-                if (buf.appliedInput != buf.realInput) {
-                    autoplayButton(layer, buf.realInput);
-                }
+        auto* p1 = layer ? layer->m_player1 : nullptr;
+        return a.enabled && p1 && p1->m_isShip && !p1->m_isDead && !layer->m_isPlatformer &&
+            !(layer->m_gameState.m_isDualMode && layer->m_player2) && (layer->m_isPracticeMode || buf.autoNormalRuns) &&
+            !(layer->m_level && layer->m_level->m_twoPlayerMode);
+    }
+
+    // called for every input before the buffer sees it: true = swallowed
+    bool shipAssistIntercept(PlayLayer* layer, bool down) {
+        auto& a = shipAssist;
+        if (!shipAssistAllowed(layer)) {
+            a.phase = 0;
+            return false;
+        }
+        if (down) {
+            a.phase = 1;
+            a.t = 0;
+            return false;
+        }
+        return a.phase == 1 || a.phase == 2;
+    }
+
+    bool shipAssistStep(PlayLayer* layer) {
+        auto& a = shipAssist;
+        if (a.phase == 0) {
+            return false;
+        }
+        if (!shipAssistAllowed(layer) || !buf.queue.empty()) {
+            a.phase = 0;
+            return false;
+        }
+        bool real = buf.realInput;
+        if (a.phase == 1) {
+            ++a.t;
+            if (real && a.t >= st(std::clamp(a.hold, 8, 120))) {
+                a.phase = 3;
+                return false;
             }
-            a.held = 0;
-        };
-        double y = p1 ? p1->getPositionY() : 0.0;
-        double vy = a.haveLast ? y - a.lastY : 0.0;
-        a.lastY = y;
-        a.haveLast = p1 && p1->m_isShip;
-        bool dual = layer->m_gameState.m_isDualMode && layer->m_player2;
-        bool allowed = a.enabled && p1 && p1->m_isShip && !p1->m_isDead && !dual && !layer->m_isPlatformer &&
-            (layer->m_isPracticeMode || buf.autoNormalRuns) && !(layer->m_level && layer->m_level->m_twoPlayerMode);
-        if (!allowed || !buf.realInput) {
-            stop();
-            if (!buf.realInput) {
-                a.gaveUp = false;
+            if (a.t >= st(std::clamp(a.pulse, 1, 40))) {
+                autoplayButton(layer, false);
+                a.phase = real ? 2 : 0;
             }
-            return false;
+            return true;
         }
-        if (!buf.queue.empty() || a.gaveUp) {
-            stop();
-            return false;
-        }
-        if (!a.on) {
-            if (++a.held >= st(std::clamp(a.engage, 4, 80))) {
-                a.on = true;
-                a.targetY = y;
-                a.pressed = buf.appliedInput;
+        if (a.phase == 2) {
+            if (!real) {
+                a.phase = 0;
+                return false;
             }
-            return false;
+            return true;
         }
-        if (std::abs(y - a.targetY) > 90.0) {
-            a.gaveUp = true;
-            stop();
-            return false;
+        if (!real) {
+            a.phase = 0;
         }
-        // where the ship ends up if nothing changes: press when that's under the line (over it
-        // with the gravity flipped, where a press goes down)
-        double projected = y + vy * st(std::clamp(a.look, 2, 40));
-        bool wantUp = projected < a.targetY;
-        bool flipped = p1->m_isUpsideDown;
-        bool press = wantUp != flipped;
-        if (press != a.pressed || press != buf.appliedInput) {
-            autoplayButton(layer, press);
-            a.pressed = press;
-        }
-        return true;
+        return false;
     }
 
     void deliverPending(PlayLayer* layer, PlayerObject* player) {
@@ -10579,7 +10583,7 @@ namespace online {
         if ((buf.avoidMovers || buf.predictMovers) && !watched.empty()) {
             updateWatched();
         }
-        if (shipAssistStep(layer, player)) {
+        if (shipAssistStep(layer)) {
             sweepGhostLayer();
             return;
         }

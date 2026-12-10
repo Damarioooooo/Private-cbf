@@ -516,25 +516,25 @@
 		},
 		"ship-assist": {
 			"type": "bool",
-			"name": "Ship assist (straight fly)",
-			"description": "Hold in ship for a moment and the mod takes the button and pulses it to keep the ship at the height it had then. Let go to fall, press again to set a new line. It gives up when the ship gets 3 blocks from its line (slopes, pads) until you let go. Presses on the player itself, so it works with Click Between Frames. Practice mode only, unless 'Auto-release in normal runs' is on. Runs with this aren't legit.",
+			"name": "Ship assist (even taps)",
+			"description": "You tap yourself; every tap becomes the same short pulse however long your finger stays down, so each tap pushes the ship the same amount and only your rhythm steers it. A finger held longer than the hold length below goes through as a normal hold (to climb). Presses the pulse's end on the player itself, so it works with Click Between Frames. Practice mode only, unless 'Auto-release in normal runs' is on. Runs with this aren't legit.",
 			"default": false
 		},
-		"ship-assist-delay": {
+		"ship-assist-pulse": {
 			"type": "int",
-			"name": "Ship assist: hold before it starts (ticks)",
-			"description": "How long you hold before the assist takes over. Shorter taps are left alone. 4 ticks = 1 frame at 60fps.",
-			"default": 40,
-			"min": 4,
-			"max": 80
-		},
-		"ship-assist-look": {
-			"type": "int",
-			"name": "Ship assist: look-ahead (ticks)",
-			"description": "How far ahead it judges where the ship is going. Higher = gentler, slower corrections; lower = tighter but twitchier. If the ship wobbles up and down more and more, lower it; if it drifts off the line, raise it.",
-			"default": 12,
-			"min": 2,
+			"name": "Ship assist: pulse length (ticks)",
+			"description": "How long each tap lasts. Longer = every tap lifts the ship more. 4 ticks = 1 frame at 60fps. If the ship sinks with your usual rhythm, raise it; if it rises, lower it.",
+			"default": 8,
+			"min": 1,
 			"max": 40
+		},
+		"ship-assist-hold": {
+			"type": "int",
+			"name": "Ship assist: hold length (ticks)",
+			"description": "A finger held this long or longer is a real hold (no pulse), so you can still climb. Keep it above the pulse length.",
+			"default": 40,
+			"min": 8,
+			"max": 120
 		},
 		"tps": {
 			"type": "int",
