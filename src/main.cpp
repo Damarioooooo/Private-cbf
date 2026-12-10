@@ -10487,6 +10487,86 @@ namespace online {
         }
     }
 
+    // tester build: ship assist. While you hold in ship for a moment, the mod takes the button and
+    // pulses it to keep the ship at the height it had then (straight fly). Let go to fall, press again
+    // to set a new line. It presses on the player itself (like autoplay), not through the game's
+    // button handling, so Click Between Frames doesn't move or double those presses. It gives up when
+    // the ship gets more than 3 blocks from its line (a slope, a pad) until you let go.
+    struct ShipAssist {
+        bool on = false;
+        bool gaveUp = false;
+        bool pressed = false;
+        int held = 0;
+        double targetY = 0.0;
+        double lastY = 0.0;
+        bool haveLast = false;
+        int age = 1000;
+        bool enabled = false;
+        int engage = 40;
+        int look = 12;
+    } shipAssist;
+
+    bool shipAssistStep(PlayLayer* layer, PlayerObject* p1) {
+        auto& a = shipAssist;
+        if (++a.age > 60) {
+            a.age = 0;
+            a.enabled = Mod::get()->getSettingValue<bool>("ship-assist");
+            a.engage = static_cast<int>(Mod::get()->getSettingValue<int64_t>("ship-assist-delay"));
+            a.look = static_cast<int>(Mod::get()->getSettingValue<int64_t>("ship-assist-look"));
+        }
+        auto stop = [&]() {
+            if (a.on) {
+                a.on = false;
+                if (buf.appliedInput != buf.realInput) {
+                    autoplayButton(layer, buf.realInput);
+                }
+            }
+            a.held = 0;
+        };
+        double y = p1 ? p1->getPositionY() : 0.0;
+        double vy = a.haveLast ? y - a.lastY : 0.0;
+        a.lastY = y;
+        a.haveLast = p1 && p1->m_isShip;
+        bool dual = layer->m_gameState.m_isDualMode && layer->m_player2;
+        bool allowed = a.enabled && p1 && p1->m_isShip && !p1->m_isDead && !dual && !layer->m_isPlatformer &&
+            (layer->m_isPracticeMode || buf.autoNormalRuns) && !(layer->m_level && layer->m_level->m_twoPlayerMode);
+        if (!allowed || !buf.realInput) {
+            stop();
+            if (!buf.realInput) {
+                a.gaveUp = false;
+            }
+            return false;
+        }
+        if (!buf.queue.empty() || a.gaveUp) {
+            stop();
+            return false;
+        }
+        if (!a.on) {
+            if (++a.held >= st(std::clamp(a.engage, 4, 80))) {
+                a.on = true;
+                a.targetY = y;
+                a.pressed = buf.appliedInput;
+            }
+            return false;
+        }
+        if (std::abs(y - a.targetY) > 90.0) {
+            a.gaveUp = true;
+            stop();
+            return false;
+        }
+        // where the ship ends up if nothing changes: press when that's under the line (over it
+        // with the gravity flipped, where a press goes down)
+        double projected = y + vy * st(std::clamp(a.look, 2, 40));
+        bool wantUp = projected < a.targetY;
+        bool flipped = p1->m_isUpsideDown;
+        bool press = wantUp != flipped;
+        if (press != a.pressed || press != buf.appliedInput) {
+            autoplayButton(layer, press);
+            a.pressed = press;
+        }
+        return true;
+    }
+
     void deliverPending(PlayLayer* layer, PlayerObject* player) {
         if (buf.sinceInput <= 998) {
             ++buf.sinceInput;
@@ -10498,6 +10578,10 @@ namespace online {
         }
         if ((buf.avoidMovers || buf.predictMovers) && !watched.empty()) {
             updateWatched();
+        }
+        if (shipAssistStep(layer, player)) {
+            sweepGhostLayer();
+            return;
         }
 
         bool twoPlayer = layer->m_level && layer->m_level->m_twoPlayerMode;
@@ -10700,6 +10784,7 @@ class BufferMenu : public geode::Popup {
         { "low-latency", "Low latency", "At most 1 frame of delay" },
         { "cbf-sync", "CBF sync", "Lines up with Click Between Frames" },
         { "ship-buffer", "Ship buffering", "Buffers ship clicks too" },
+        { "ship-assist", "Ship Assist", "Hold = fly straight (practice)" },
         { "robot-smart", "Smart robot", "Robot hold length" },
         { "spider-smart", "Smart spider", "Spider teleports" },
         { "ufo-smart", "Smart UFO", "UFO jumps" },
