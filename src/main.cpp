@@ -10341,16 +10341,33 @@ namespace online {
     }
 
     void tryAutoRelease(PlayLayer* layer, PlayerObject* p1) {
-        if ((!buf.autoRelease && !buf.robotAutoRelease && !buf.dashAutoRelease) || buf.autoReleased || layer->m_isPlatformer) {
+        // tester build: while you hold in wave, say (at most every 2 s) what stops auto-release.
+        // Shown in the Log tab; needs "Log: More Detail" on.
+        static int lastWhyTick = -100000;
+        auto why = [&](char const* text) {
+            if (buf.explain && p1 && p1->m_isDart && buf.realInput && tickCount - lastWhyTick > st(480)) {
+                lastWhyTick = tickCount;
+                say("auto-release not firing: {}", text);
+            }
+        };
+        if (!buf.autoRelease && !buf.robotAutoRelease && !buf.dashAutoRelease) {
+            why("no auto-release setting is on");
+            return;
+        }
+        if (buf.autoReleased || layer->m_isPlatformer) {
             return;
         }
         if (!layer->m_isPracticeMode && !buf.autoNormalRuns) {
+            why("not practice mode and 'Auto-release in normal runs' is off");
             return;
         }
         if (!buf.queue.empty() || !buf.realInput || !buf.appliedInput || !buf.isPlayer1 || !buf.ghost1) {
+            why(!buf.queue.empty() ? "an input is still waiting in the queue" : (!buf.appliedInput ? "the game isn't holding (a delayed or swallowed press)" :
+                (!buf.isPlayer1 ? "the last input wasn't player 1's" : (!buf.ghost1 ? "no ghost player exists" : "you aren't holding"))));
             return;
         }
         if (layer->m_level && layer->m_level->m_twoPlayerMode) {
+            why("two-player level");
             return;
         }
         bool dual = layer->m_gameState.m_isDualMode && layer->m_player2;
@@ -10371,6 +10388,7 @@ namespace online {
         int hold = simulate(layer, p1, p2, dual, 0, true, window, -1, window, &end);
         buf.skipPress = false;
         if (hold >= window || buf.ghostHitPortal) {
+            why(buf.ghostHitPortal ? "a portal is ahead" : "holding doesn't crash within the auto-release window");
             return;
         }
 
@@ -10383,9 +10401,11 @@ namespace online {
         int release = simulateOrbs(layer, p1, p2, dual, 0, false, horizon, -1, horizon, &end);
         buf.trackMovers = false;
         if (release < horizon && release < hold + st(10)) {
+            why("letting go doesn't clearly survive either");
             return;
         }
         if (buf.avoidMovers && buf.sawMover) {
+            why("a moving object is involved (avoid moving objects is on)");
             return;
         }
         buf.autoReleased = true;
