@@ -3456,7 +3456,7 @@ namespace {
     // set while a search is going on from a previous tick
     bool resumeNow = false;
     QueuedInput resumeEntry {};
-    constexpr int MAX_RESUMES = 4;
+    constexpr int MAX_RESUMES = 8;
 
     // v2.7 wave scoring, the wave version of the cube's "landed safely". A wave never
     // lands, so a run that keeps going one way eventually hits a wall even in a normal
@@ -4826,9 +4826,8 @@ namespace {
         // one tick and the search goes on from there with fresh time (the delays it already
         // tried all crashed, so waiting a tick loses nothing), instead of giving up.
         int resumes = resuming ? resumeEntry.resumes : 0;
-        // a spot that already ended in "no save" doesn't run the whole chain again (that was the freeze)
         if (saved <= 0 && buf.noHitch && budgetCutK > 0 && budgetCutK < maxDelay && resumes < MAX_RESUMES &&
-            failSpots.find(failKey) == failSpots.end() && !(anyWave && buf.waveV46)) {
+            !(anyWave && buf.waveV46)) {
             QueuedInput next { std::max(0, 1 - early), down, true, budgetCutK, (resuming ? resumeEntry.elapsed : 0) + 1, resumes + 1 };
             if (buf.explain) {
                 say("search goes on next tick (tried up to +{}t of {}t)", budgetCutK + (resuming ? resumeEntry.elapsed : 0),
