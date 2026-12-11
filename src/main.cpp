@@ -14112,7 +14112,22 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
             GJBaseGameLayer::collisionCheckObjects(player, objects, objectCount, dt);
             return;
         }
-        static gd::vector<GameObject*> relevant;
+        // collisionCheckObjects can be re-entered by injectOffscreen() from
+        // PlayerObject::postCollision while the outer collision pass is still using
+        // its filtered object list. A single static vector is therefore unsafe:
+        // the nested call clears/replaces the outer call's list and can hang GD's
+        // collision loop. Keep one reusable list per recursion depth.
+        static thread_local std::deque<gd::vector<GameObject*>> relevantStack;
+        static thread_local std::deque<std::vector<GameObject*>> wokeStack;
+        static thread_local size_t collisionDepth = 0;
+        size_t depth = collisionDepth++;
+        if (relevantStack.size() <= depth) relevantStack.emplace_back();
+        if (wokeStack.size() <= depth) wokeStack.emplace_back();
+        struct CollisionDepthReset {
+            size_t& depth;
+            ~CollisionDepthReset() { --depth; }
+        } collisionDepthReset{collisionDepth};
+        auto& relevant = relevantStack[depth];
         relevant.clear();
         if (static_cast<int>(relevant.capacity()) < objectCount) {
             relevant.reserve(objectCount);
@@ -14219,7 +14234,7 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
         }
         // v2.85: objects a predicted toggle switched on: the game leaves switched-off objects
         // out, so the ones near the ghost are added (switched on just for this check)
-        static std::vector<GameObject*> woke;
+        auto& woke = wokeStack[depth];
         woke.clear();
         if (!buf.simEnabled.empty() && player) {
             auto pos = player->getPosition();
