@@ -72,10 +72,26 @@ namespace wd {
     inline std::atomic<bool> inLevel { false };
     inline std::atomic<bool> started { false };
 
+    // call chain (outermost first) and a few numbers about the step the main thread is in
+    inline std::atomic<char const*> chain[10] {};
+    inline std::atomic<int> depth { 0 };
+    inline std::atomic<int> i1 { 0 }, i2 { 0 }, i3 { 0 }, i4 { 0 }, i5 { 0 };
+
     struct Scope {
         char const* prev;
-        explicit Scope(char const* name) : prev(where.exchange(name)) {}
-        ~Scope() { where.store(prev); }
+        int d;
+        explicit Scope(char const* name) : prev(where.exchange(name)), d(depth.load()) {
+            if (d >= 0 && d < 10) {
+                chain[d].store(name);
+            }
+            depth.store(d + 1);
+        }
+        ~Scope() {
+            where.store(prev);
+            depth.store(d);
+        }
+        Scope(Scope const&) = delete;
+        Scope& operator=(Scope const&) = delete;
     };
 
     inline void start() {
@@ -97,7 +113,16 @@ namespace wd {
                 }
                 if (++still >= 4 && reports < 6) {
                     ++reports;
+                    std::string path;
+                    int n = std::min(depth.load(), 10);
+                    for (int i = 0; i < n; ++i) {
+                        auto* c = chain[i].load();
+                        path += fmt::format("{}{}", i ? " > " : "", c ? c : "?");
+                    }
                     geode::log::error("[CBF watchdog] no physics update for {} s, main thread inside: {}", still, where.load());
+                    geode::log::error("[CBF watchdog]   call chain: {}", path);
+                    geode::log::error("[CBF watchdog]   ghost running {} | objects in the check {} | ghost tick {} | delay {} | horizon {}",
+                        i1.load(), i2.load(), i3.load(), i4.load(), i5.load());
                 }
             }
         }).detach();
@@ -1063,6 +1088,7 @@ namespace {
     // the action manager. Without this every prediction left a few paused nodes behind,
     // and the game iterates all of them every frame: the FPS sank a little with each save.
     void sweepGhostLayer() {
+        CBF_WD("sweepGhostLayer");
         if (!buf.ghostLayer) {
             return;
         }
@@ -2667,6 +2693,7 @@ namespace {
     }
 
     void restoreObjects() {
+        CBF_WD("restoreObjects");
         sweepLevelNodes();
         for (auto const& s : buf.snapshots) {
             s.object->m_isActivated = s.isActivated;
@@ -2795,6 +2822,9 @@ namespace {
     // that's good enough), instead of always running the full horizon.
     int simulate(PlayLayer* layer, PlayerObject* p1, PlayerObject* p2, bool dual, int delay, bool down, int horizon, int releaseAfter,
         int stopAt, SimEnd* end) {
+        CBF_WD("simulate (ghost run)");
+        wd::i4 = delay;
+        wd::i5 = horizon;
         *end = SimEnd::Ok;
         if (!buf.ghost1) {
             return horizon;
@@ -3127,6 +3157,7 @@ namespace {
 
     int simulateOrbs(PlayLayer* layer, PlayerObject* p1, PlayerObject* p2, bool dual, int delay, bool down, int horizon, int releaseAfter,
         int stopAt, SimEnd* end) {
+        CBF_WD("simulateOrbs");
         buf.orbClick = buf.assumeOrbs;
         buf.touchedOrb = false;
         int first = simulate(layer, p1, p2, dual, delay, down, horizon, releaseAfter, stopAt, end);
@@ -4338,6 +4369,7 @@ namespace {
     bool shipAssistIntercept(PlayLayer* layer, bool down);
 
     bool intercept(GJBaseGameLayer* self, bool down, bool isPlayer1) {
+        CBF_WD("intercept (click decision)");
         ClickTimer timer;
         clickBudget();
         auto* layer = GameManager::get()->m_playLayer;
@@ -10390,6 +10422,7 @@ namespace online {
     }
 
     void tryAutoRelease(PlayLayer* layer, PlayerObject* p1) {
+        CBF_WD("tryAutoRelease");
         // tester build: while you hold in wave, say (at most every 2 s) what stops auto-release.
         // Shown in the Log tab; needs "Log: More Detail" on.
         static int lastWhyTick = -100000;
@@ -10474,6 +10507,7 @@ namespace online {
     // hold, and swallows your own click if it still comes. Cube, ball, UFO, robot, spider and
     // swing; not wave / ship (constant control) or while dashing.
     void tryAutoClick(PlayLayer* layer, PlayerObject* p1) {
+        CBF_WD("tryAutoClick");
         if (!buf.autoClick || buf.autoReleased || buf.autoClicked || layer->m_isPlatformer) {
             return;
         }
@@ -10526,6 +10560,7 @@ namespace online {
     // v2.85 no-hitch: the decision for a click whose search ran out of time goes on, from where
     // you are now. No save found: the click goes to the game now.
     void resumeClick(PlayLayer* layer, QueuedInput const& q) {
+        CBF_WD("resumeClick");
         resumeNow = true;
         resumeEntry = q;
         bool held = intercept(layer, q.down, buf.isPlayer1);
@@ -10599,6 +10634,7 @@ namespace online {
     }
 
     void deliverPending(PlayLayer* layer, PlayerObject* player) {
+        CBF_WD("deliverPending (queued inputs)");
         if (buf.sinceInput <= 998) {
             ++buf.sinceInput;
         }
@@ -14040,6 +14076,9 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
 
     void collisionCheckObjects(PlayerObject* player, gd::vector<GameObject*>* objects, int objectCount, float dt) {
         CBF_WD("GJBaseGameLayer::collisionCheckObjects");
+        wd::i1 = buf.simulating ? 1 : 0;
+        wd::i2 = objectCount;
+        wd::i3 = buf.simTick;
         if (!buf.simulating) {
             GJBaseGameLayer::collisionCheckObjects(player, objects, objectCount, dt);
             return;
