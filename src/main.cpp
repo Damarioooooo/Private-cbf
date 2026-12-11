@@ -62,6 +62,49 @@
 
 using namespace geode::prelude;
 
+// ===== freeze watchdog (diagnostic) =====
+// When the game freezes there is no crash log. This watches the physics updates from a side
+// thread: if they stop for ~4 s while a level is running, it writes to the Geode log which of
+// this mod's hooks the main thread was inside ("none" = not inside any of them).
+namespace wd {
+    inline std::atomic<char const*> where { "none" };
+    inline std::atomic<uint64_t> beat { 0 };
+    inline std::atomic<bool> inLevel { false };
+    inline std::atomic<bool> started { false };
+
+    struct Scope {
+        char const* prev;
+        explicit Scope(char const* name) : prev(where.exchange(name)) {}
+        ~Scope() { where.store(prev); }
+    };
+
+    inline void start() {
+        if (started.exchange(true)) {
+            return;
+        }
+        std::thread([] {
+            uint64_t last = 0;
+            int still = 0;
+            int reports = 0;
+            while (true) {
+                std::this_thread::sleep_for(std::chrono::seconds(1));
+                uint64_t now = beat.load();
+                if (now != last || !inLevel.load()) {
+                    last = now;
+                    still = 0;
+                    reports = 0;
+                    continue;
+                }
+                if (++still >= 4 && reports < 6) {
+                    ++reports;
+                    geode::log::error("[CBF watchdog] no physics update for {} s, main thread inside: {}", still, where.load());
+                }
+            }
+        }).detach();
+    }
+}
+#define CBF_WD(name) wd::Scope wdScope_(name)
+
 namespace {
     constexpr int HOOK_PRIORITY = -1000000;
     constexpr float TICK = 0.25f;
@@ -3758,6 +3801,7 @@ namespace {
     // Find the smallest delay that clearly beats pressing now. 0 = don't buffer.
     int searchDelay(PlayLayer* layer, PlayerObject* p1, PlayerObject* p2, bool dual, bool down, bool anyWave, int horizon, int maxDelay,
         int releaseAfter, int base, int* landed, bool needFull = false) {
+        CBF_WD("searchDelay (prediction search)");
         using clock = std::chrono::steady_clock;
         auto start = clock::now();
         double budget = searchBudget();
@@ -12599,6 +12643,7 @@ public:
 
 // v2.75.1: the level complete screen no longer shows "Click Before Frames was on" or the
 // saves count in the top right corner; the attempt is still finished here.
+
 class $modify(BufEndLevelLayer, EndLevelLayer) {
     void customSetup() {
         EndLevelLayer::customSetup();
@@ -12702,6 +12747,7 @@ class $modify(BufPlayLayer, PlayLayer) {
     }
 
     void destroyPlayer(PlayerObject* player, GameObject* object) {
+        CBF_WD("PlayLayer::destroyPlayer");
         // (v3.0 test 9: the game "kills" you with its hidden anticheat spike in the first ticks of
         // every attempt; that isn't a death, and it made autoplay learn nothing)
         // test 76: player 2 dying in a dual part is a death too (tests 27-75 didn't see it: no log, and a
@@ -12987,6 +13033,7 @@ class $modify(BufPlayLayer, PlayLayer) {
     }
 
     void onQuit() {
+        wd::inLevel = false;
         benchFinish();
         benchFlush();
         benchRecording = false;
@@ -13002,6 +13049,7 @@ class $modify(BufPlayLayer, PlayLayer) {
     }
 
     void levelComplete() {
+        wd::inLevel = false;
         bool wasGenerating = autoplay.active && autoplay.layer == this && autoplay.generating;
         autoplayFinished(this);
         if (wasGenerating) {
@@ -13069,6 +13117,7 @@ class $modify(BufPlayLayer, PlayLayer) {
 
     // v2.99.4: see addPauseButton (iOS never ran the PauseLayer::customSetup hook)
     void pauseGame(bool unfocused) {
+        wd::inLevel = false;
         PlayLayer::pauseGame(unfocused);
         if (auto* scene = CCDirector::get()->getRunningScene()) {
             for (auto* child : CCArrayExt<CCNode*>(scene->getChildren())) {
@@ -13256,6 +13305,7 @@ class $modify(BufPlayerObject, PlayerObject) {
     // Runs 240x/sec per player. Ghost steps (during a simulation) skip straight to
     // the original; F6 is no longer polled here (see BufKeyboard below).
     void update(float dt) {
+        CBF_WD("PlayerObject::update");
         if (buf.simulating) {
             PlayerObject::update(dt);
             return;
@@ -13416,6 +13466,7 @@ class $modify(BufPlayerObject, PlayerObject) {
 #endif
 
     void ringJump(RingObject* ring, bool skipCheck) {
+        CBF_WD("PlayerObject::ringJump");
         if (buf.simulating) {
             if (!buf.smart || !isGhost(this)) {
                 return;
@@ -13781,6 +13832,7 @@ namespace {
 $on_mod(Loaded) {
     CBF_STEP("loaded: keybinds");
     setupKeybinds();
+    wd::start();
     online::start();
     account::refresh();  // test 92: is this game linked (autoplay and updates need it)
     CBF_STEP("loaded: keybinds done");
@@ -13831,6 +13883,7 @@ static double tpsCarry = 0.0;
 class $modify(BufBaseGameLayer, GJBaseGameLayer) {
     // test 72: macro inputs go in here, at the start of the step, the way bots press them
     void processCommands(float dt, bool isHalfTick, bool isLastTick) {
+        CBF_WD("GJBaseGameLayer::processCommands");
         if (autoplay.active && !buf.simulating && static_cast<GJBaseGameLayer*>(autoplay.layer) == static_cast<GJBaseGameLayer*>(this)) {
             macroStep(autoplay.layer);
         }
@@ -13841,6 +13894,11 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
     }
 
     void update(float dt) {
+        CBF_WD("GJBaseGameLayer::update");
+        if (typeinfo_cast<PlayLayer*>(this)) {
+            wd::inLevel = true;
+            wd::beat.fetch_add(1);
+        }
         // test 93: the setting is read twice a second, not every frame
         static int tpsSetting = 240;
         static int tpsAge = 1000;
@@ -13981,6 +14039,7 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
     }
 
     void collisionCheckObjects(PlayerObject* player, gd::vector<GameObject*>* objects, int objectCount, float dt) {
+        CBF_WD("GJBaseGameLayer::collisionCheckObjects");
         if (!buf.simulating) {
             GJBaseGameLayer::collisionCheckObjects(player, objects, objectCount, dt);
             return;
@@ -14117,6 +14176,7 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
     }
 
     void handleButton(bool down, int button, bool isPlayer1) {
+        CBF_WD("GJBaseGameLayer::handleButton");
         // v3.0: while autoplay plays, your own clicks don't reach the game (Take Over: they do,
         // and the bot steps back for a moment after each one)
         if (autoplay.active && !buf.simulating && !buf.injecting) {
@@ -14158,6 +14218,7 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
     }
 
     void playerTouchedRing(PlayerObject* player, RingObject* ring) {
+        CBF_WD("GJBaseGameLayer::playerTouchedRing");
         if (buf.simulating) {
             if (!buf.smart || !isGhost(player)) {
                 return;
