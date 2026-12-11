@@ -80,6 +80,7 @@ namespace wd {
     inline std::atomic<int> autoReleasePhase { 0 };
     // 1 = filtering, 2 = inside the game's collision routine, 3 = returned.
     inline std::atomic<int> collisionStage { 0 };
+    inline std::atomic<int> filterIndex { -1 }, filterObjectId { 0 }, filterType { -1 }, filterStep { 0 };
     // what the game's own collision routine was given (copied just before the call)
     struct Obj { int id; int type; float x; float y; float rot; };
     inline Obj objs[64];
@@ -131,6 +132,7 @@ namespace wd {
                     geode::log::error("[CBF watchdog] no physics update for {} s, main thread inside: {}", still, where.load());
                     geode::log::error("[CBF watchdog]   call chain: {}", path);
                     geode::log::error("[CBF watchdog]   ghost running {} | objects in the check {} | ghost tick {} | delay {} | horizon {} | auto-release phase {} (0=off, 1=hold test, 2=release test) | collision stage {} (1=filter, 2=game collision, 3=returned)",
+                    geode::log::error("[CBF watchdog]   filter progress: index {} | object id {} | type {} | step {}", filterIndex.load(), filterObjectId.load(), filterType.load(), filterStep.load());
                         i1.load(), i2.load(), i3.load(), i4.load(), i5.load(), autoReleasePhase.load(), collisionStage.load());
                     if (reports == 1 && i1.load() == 1) {
                         geode::log::error("[CBF watchdog]   ghost: x {:.2f} y {:.2f} yVel {:.3f} onSlope {} dart {} upsideDown {} slopeObj {} speed {:.2f} size {:.2f} | you: x {:.2f}",
@@ -14157,6 +14159,10 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
         auto& list = *objects;
         bool noteSeen = buf.offscreenFill;
         for (int i = 0; i < objectCount; ++i) {
+            wd::filterIndex = i;
+            wd::filterObjectId = 0;
+            wd::filterType = -1;
+            wd::filterStep = 1;
             auto* object = list[i];
             if (!object) {
                 continue;
@@ -14164,6 +14170,9 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
             if (noteSeen) {
                 buf.seenThisCheck.insert(object);
             }
+            wd::filterObjectId = object->m_objectID;
+            wd::filterType = static_cast<int>(object->m_objectType);
+            wd::filterStep = 2;
             auto type = static_cast<unsigned>(object->m_objectType);
             uint64_t bit = type < 64 ? (1ull << type) : 0;
             if (keep & bit) {
@@ -14177,17 +14186,21 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
                     continue;
                 }
                 if (buf.haveRealRect && (bit & HAZARD_TYPES)) {
+                    wd::filterStep = 3;
                     if (!buf.harmless.empty() && buf.harmless.contains(object)) {
                         continue;
                     }
                     if (buf.simTick <= 1) {
+                        wd::filterStep = 4;
                         auto const& r = object->getObjectRect();
+                        wd::filterStep = 5;
                         if (r.intersectsRect(buf.realRect1) || r.intersectsRect(buf.realRect2)) {
                             buf.harmless.insert(object);
                             continue;
                         }
                     }
                 }
+                wd::filterStep = 6;
                 relevant.push_back(object);
                 if (buf.trackMovers && (COLLIDING_TYPES & bit)) {
                     watchObject(object);
@@ -14204,9 +14217,11 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
                 continue;
             }
             if (!haveRect) {
+                wd::filterStep = 7;
                 ghostRect = player->getObjectRect();
                 haveRect = true;
             }
+            wd::filterStep = 8;
             if (ghostRect.intersectsRect(object->getObjectRect())) {
                 if (stop) {
                     // v2.78.1: a mode portal you're still inside when you click was already taken
@@ -14290,7 +14305,11 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
                 wd::gs[9] = this->m_player1 ? static_cast<float>(this->m_player1->getPositionX()) : 0.f;
             }
         }
-        GJBaseGameLayer::collisionCheckObjects(player, &relevant, static_cast<int>(relevant.size()), dt);
+        wd::filterIndex = -1;
+        wd::filterObjectId = 0;
+        wd::filterType = -1;
+        wd::filterStep = 0;
+                GJBaseGameLayer::collisionCheckObjects(player, &relevant, static_cast<int>(relevant.size()), dt);
         for (auto* object : woke) {
             object->m_isGroupDisabled = true;
         }
