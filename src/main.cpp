@@ -3112,9 +3112,9 @@ namespace {
         }
         int best = std::max(first, second);
         // v2.26: some orbs only work when clicked at a specific moment inside them (levels
-        // like Orbit). The ghost's orb clicks are also tried 3 and 6 ticks into the orb.
+        // like Orbit). The ghost's orb clicks are also tried 3, 6, 10 and 14 ticks into the orb.
         if (buf.orbTiming && best < stopAt && !clickOverTime()) {
-            for (int late : { 3, 6 }) {
+            for (int late : { 3, 6, 10, 14 }) {
                 buf.orbClick = true;
                 buf.orbClickDelay = st(late);
                 SimEnd lateEnd;
@@ -3285,7 +3285,7 @@ namespace {
         auto tryAt = [&](int k, bool* used) {
             int best = -1;
             *used = false;
-            for (int late : { 0, 3, 6, 10 }) {
+            for (int late : { 0, 3, 6, 10, 14 }) {
                 buf.orbClickDelay = st(late);
                 int ret = simulate(layer, p1, p2, dual, k, true, horizon, releaseAfter, horizon, &end);
                 buf.orbClickDelay = 0;
@@ -3348,7 +3348,7 @@ namespace {
         }
         // every tick from just before the orb to the last tick inside it
         int from = nowUsed ? 1 : std::max(1, touch - 1);
-        int to = std::min(maxDelay, std::max(leave, touch + st(6)));
+        int to = std::min(maxDelay, std::max(leave, touch + st(14)));
         int safeStart = -1, safeEnd = -1;
         int bestRet = -1, bestK = 0;
         int bestAt = -1;  // v2.78.2: when the best timing crashes, counted from now (k + ret)
