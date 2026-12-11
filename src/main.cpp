@@ -10443,6 +10443,15 @@ namespace online {
 
     void tryAutoRelease(PlayLayer* layer, PlayerObject* p1) {
         CBF_WD("tryAutoRelease");
+#if defined(GEODE_IS_IOS)
+        // The iOS watchdog log showed this optional per-tick ghost prediction hanging
+        // inside collisionCheckObjects while CBF sync was enabled. Keep normal input
+        // buffering intact, but avoid this auto-release simulation on that combination
+        // until the iOS collision path can be isolated safely.
+        if (buf.cbfSync) {
+            return;
+        }
+#endif
         // tester build: while you hold in wave, say (at most every 2 s) what stops auto-release.
         // Shown in the Log tab; needs "Log: More Detail" on.
         static int lastWhyTick = -100000;
