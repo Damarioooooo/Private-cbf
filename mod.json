@@ -259,7 +259,7 @@
 		"no-hitch-searches": {
 			"type": "bool",
 			"name": "No-hitch searches",
-			"description": "When a search runs out of time before it tried every delay, your click waits one tick and the search goes on from there with fresh time (up to 8 times), instead of giving up on the save. The delays it already tried all crashed, so waiting a tick loses nothing, and busy parts don't stutter from long searches. If it still finds no save, the click goes through then. A new input of yours meanwhile ends the search. Turn off if clicks in busy parts feel late.",
+			"description": "When a search runs out of time before it tried every delay, your click waits one tick and the search goes on from there with fresh time (up to 4 times), instead of giving up on the save. The delays it already tried all crashed, so waiting a tick loses nothing, and busy parts don't stutter from long searches. If it still finds no save, the click goes through then. A new input of yours meanwhile ends the search. Turn off if clicks in busy parts feel late.",
 			"default": true
 		},
 		"plan-next-click": {
