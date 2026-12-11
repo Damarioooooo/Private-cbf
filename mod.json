@@ -29,7 +29,7 @@
 			"type": "float",
 			"name": "Prediction time budget (ms)",
 			"description": "Max time spent predicting per click. Higher = finds longer saves on big windows, but may hitch on dense levels.",
-			"default": 8.0,
+			"default": 16.0,
 			"min": 1.0,
 			"max": 30.0
 		},
@@ -301,8 +301,8 @@
 		"low-latency": {
 			"type": "bool",
 			"name": "Low latency mode",
-			"description": "For players who feel the buffer as lag or delayed clicks: clicks made while a delay is waiting are not shifted after it (no chain of delayed clicks), delays are at most 1 frame, searches are capped at 3 ms (no frame hitches), and robust saves / wave margin (which can add a tick) are off. On by default, and the same in every level.",
-			"default": true
+			"description": "For players who feel the buffer as lag or delayed clicks: clicks made while a delay is waiting are not shifted after it (no chain of delayed clicks), delays are at most 1 frame, searches are capped at 3 ms (no frame hitches), and robust saves / wave margin (which can add a tick) are off. Off by default so the larger prediction budget can be used.",
+			"default": false
 		},
 		"ufo-smart": {
 			"type": "bool",
