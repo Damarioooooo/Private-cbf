@@ -13093,12 +13093,15 @@ class $modify(BufPlayLayer, PlayLayer) {
     }
 
     // v2.78.3: the level's own circle effect (orb / pad hits) is never spawned by a ghost
+    // (iOS: cosmetic hook left out, see the note above the PlayerObject visual hooks)
+#ifndef GEODE_IS_IOS
     void spawnCircle() {
         if (buf.simulating) {
             return;
         }
         PlayLayer::spawnCircle();
     }
+#endif
 };
 
 class $modify(BufEditorLayer, LevelEditorLayer) {
@@ -13109,6 +13112,7 @@ class $modify(BufEditorLayer, LevelEditorLayer) {
     }
 };
 
+#ifndef GEODE_IS_IOS
 class $modify(BufHardStreak, HardStreak) {
     static void onModify(auto& self) {
         (void)self.setHookPriority("HardStreak::addPoint", HOOK_PRIORITY);
@@ -13121,6 +13125,7 @@ class $modify(BufHardStreak, HardStreak) {
         HardStreak::addPoint(point);
     }
 };
+#endif
 
 class $modify(BufEffectGameObject, EffectGameObject) {
     static void onModify(auto& self) {
@@ -13142,6 +13147,7 @@ class $modify(BufEffectGameObject, EffectGameObject) {
         EffectGameObject::triggerObject(layer, uniqueID, remapKeys);
     }
 
+#ifndef GEODE_IS_IOS
     // v2.78.3: visual only, never from a ghost
     void playTriggerEffect() {
         if (buf.simulating) {
@@ -13158,8 +13164,10 @@ class $modify(BufEffectGameObject, EffectGameObject) {
         }
         EffectGameObject::animationTriggered();
     }
+#endif
 };
 
+#ifndef GEODE_IS_IOS
 class $modify(BufGameObject, GameObject) {
     static void onModify(auto& self) {
         (void)self.setHookPriority("GameObject::playShineEffect", HOOK_PRIORITY);
@@ -13180,10 +13188,12 @@ class $modify(BufGameObject, GameObject) {
         GameObject::playDestroyObjectAnim(layer);
     }
 };
+#endif
 
 // v2.57: an orb the ghost uses while trying ticks played its "used" animation on the real
 // level (seen on dash orbs before you reached them). The state is restored afterwards
 // anyway, so ghosts skip the visuals.
+#ifndef GEODE_IS_IOS
 class $modify(BufRingObject, RingObject) {
     static void onModify(auto& self) {
         (void)self.setHookPriority("RingObject::powerOnObject", HOOK_PRIORITY);
@@ -13216,6 +13226,7 @@ class $modify(BufRingObject, RingObject) {
     }
 #endif
 };
+#endif
 
 class $modify(BufPlayerObject, PlayerObject) {
     static void onModify(auto& self) {
@@ -13326,6 +13337,7 @@ class $modify(BufPlayerObject, PlayerObject) {
         return buf.simulating && isGhost(this);
     }
 
+#ifndef GEODE_IS_IOS
     void spawnCircle() {
         if (!ghostEffect()) PlayerObject::spawnCircle();
     }
@@ -13345,6 +13357,8 @@ class $modify(BufPlayerObject, PlayerObject) {
     void playBumpEffect(int objectType, GameObject* object) {
         if (!ghostEffect()) PlayerObject::playBumpEffect(objectType, object);
     }
+
+#endif
 
     // v2.99.5: these 8 only hide ghost visuals (spawn flash, trails, spider run, rotations).
     // Together they crash the iOS launcher without JIT on the loading screen (Geode's
@@ -13383,6 +13397,7 @@ class $modify(BufPlayerObject, PlayerObject) {
     }
 #endif
 
+#ifndef GEODE_IS_IOS
     void toggleGhostEffect(GhostType type) {
         if (!ghostEffect()) PlayerObject::toggleGhostEffect(type);
     }
@@ -13397,6 +13412,8 @@ class $modify(BufPlayerObject, PlayerObject) {
         }
         PlayerObject::playSpiderDashEffect(from, to);
     }
+
+#endif
 
     void ringJump(RingObject* ring, bool skipCheck) {
         if (buf.simulating) {
