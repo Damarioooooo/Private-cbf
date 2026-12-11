@@ -78,6 +78,8 @@ namespace wd {
     inline std::atomic<int> i1 { 0 }, i2 { 0 }, i3 { 0 }, i4 { 0 }, i5 { 0 };
     // 0 = not auto-releasing, 1 = testing held input, 2 = testing released input
     inline std::atomic<int> autoReleasePhase { 0 };
+    // 1 = filtering, 2 = inside the game's collision routine, 3 = returned.
+    inline std::atomic<int> collisionStage { 0 };
     // what the game's own collision routine was given (copied just before the call)
     struct Obj { int id; int type; float x; float y; float rot; };
     inline Obj objs[64];
@@ -128,8 +130,8 @@ namespace wd {
                     }
                     geode::log::error("[CBF watchdog] no physics update for {} s, main thread inside: {}", still, where.load());
                     geode::log::error("[CBF watchdog]   call chain: {}", path);
-                    geode::log::error("[CBF watchdog]   ghost running {} | objects in the check {} | ghost tick {} | delay {} | horizon {} | auto-release phase {} (0=off, 1=hold test, 2=release test)",
-                        i1.load(), i2.load(), i3.load(), i4.load(), i5.load(), autoReleasePhase.load());
+                    geode::log::error("[CBF watchdog]   ghost running {} | objects in the check {} | ghost tick {} | delay {} | horizon {} | auto-release phase {} (0=off, 1=hold test, 2=release test) | collision stage {} (1=filter, 2=game collision, 3=returned)",
+                        i1.load(), i2.load(), i3.load(), i4.load(), i5.load(), autoReleasePhase.load(), collisionStage.load());
                     if (reports == 1 && i1.load() == 1) {
                         geode::log::error("[CBF watchdog]   ghost: x {:.2f} y {:.2f} yVel {:.3f} onSlope {} dart {} upsideDown {} slopeObj {} speed {:.2f} size {:.2f} | you: x {:.2f}",
                             gs[0], gs[1], gs[2], static_cast<int>(gs[3]), static_cast<int>(gs[4]), static_cast<int>(gs[5]),
@@ -14110,6 +14112,20 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
         wd::i3 = buf.simTick;
         if (!buf.simulating) {
             GJBaseGameLayer::collisionCheckObjects(player, objects, objectCount, dt);
+            return;
+        }
+        struct CollisionStageReset {
+            ~CollisionStageReset() { wd::collisionStage = 0; }
+        } collisionStageReset;
+        wd::collisionStage = 1;
+
+        // The held-input test only checks whether the current trajectory crashes
+        // within the short auto-release window. Use GD's original nearby-object list
+        // instead of rebuilding a filtered temporary vector during this pass.
+        if (wd::autoReleasePhase.load() == 1) {
+            wd::collisionStage = 2;
+            GJBaseGameLayer::collisionCheckObjects(player, objects, objectCount, dt);
+            wd::collisionStage = 3;
             return;
         }
         // collisionCheckObjects can be re-entered by injectOffscreen() from
