@@ -76,6 +76,11 @@ namespace wd {
     inline std::atomic<char const*> chain[10] {};
     inline std::atomic<int> depth { 0 };
     inline std::atomic<int> i1 { 0 }, i2 { 0 }, i3 { 0 }, i4 { 0 }, i5 { 0 };
+    // what the game's own collision routine was given (copied just before the call)
+    struct Obj { int id; int type; float x; float y; float rot; };
+    inline Obj objs[64];
+    inline std::atomic<int> nobjs { 0 };
+    inline float gs[10] {};  // ghost: x, y, yVel, onSlope, dart, upsideDown, slopeObjId, speed, size, real x
 
     struct Scope {
         char const* prev;
@@ -123,6 +128,21 @@ namespace wd {
                     geode::log::error("[CBF watchdog]   call chain: {}", path);
                     geode::log::error("[CBF watchdog]   ghost running {} | objects in the check {} | ghost tick {} | delay {} | horizon {}",
                         i1.load(), i2.load(), i3.load(), i4.load(), i5.load());
+                    if (reports == 1 && i1.load() == 1) {
+                        geode::log::error("[CBF watchdog]   ghost: x {:.2f} y {:.2f} yVel {:.3f} onSlope {} dart {} upsideDown {} slopeObj {} speed {:.2f} size {:.2f} | you: x {:.2f}",
+                            gs[0], gs[1], gs[2], static_cast<int>(gs[3]), static_cast<int>(gs[4]), static_cast<int>(gs[5]),
+                            static_cast<int>(gs[6]), gs[7], gs[8], gs[9]);
+                        int count = std::min(nobjs.load(), 64);
+                        std::string line;
+                        for (int i = 0; i < count; ++i) {
+                            line += fmt::format(" [id {} type {} x {:.1f} y {:.1f} rot {:.0f}]", objs[i].id, objs[i].type, objs[i].x, objs[i].y,
+                                objs[i].rot);
+                            if ((i % 4) == 3 || i + 1 == count) {
+                                geode::log::error("[CBF watchdog]   objects:{}", line);
+                                line.clear();
+                            }
+                        }
+                    }
                 }
             }
         }).detach();
@@ -14206,6 +14226,28 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
                     woke.push_back(object);
                 }
                 relevant.push_back(object);
+            }
+        }
+        {
+            // watchdog: what the game's routine is about to get (read by the watchdog thread if it hangs)
+            int n = std::min(static_cast<int>(relevant.size()), 64);
+            for (int i = 0; i < n; ++i) {
+                auto* o = relevant[i];
+                wd::objs[i] = { o->m_objectID, static_cast<int>(o->m_objectType), static_cast<float>(o->m_positionX),
+                    static_cast<float>(o->m_positionY), o->getRotation() };
+            }
+            wd::nobjs = n;
+            if (player) {
+                wd::gs[0] = player->getPositionX();
+                wd::gs[1] = player->getPositionY();
+                wd::gs[2] = static_cast<float>(player->m_yVelocity);
+                wd::gs[3] = player->m_isOnSlope ? 1.f : 0.f;
+                wd::gs[4] = player->m_isDart ? 1.f : 0.f;
+                wd::gs[5] = player->m_isUpsideDown ? 1.f : 0.f;
+                wd::gs[6] = player->m_currentSlope ? static_cast<float>(player->m_currentSlope->m_objectID) : -1.f;
+                wd::gs[7] = player->m_playerSpeed;
+                wd::gs[8] = player->m_vehicleSize;
+                wd::gs[9] = this->m_player1 ? static_cast<float>(this->m_player1->getPositionX()) : 0.f;
             }
         }
         GJBaseGameLayer::collisionCheckObjects(player, &relevant, static_cast<int>(relevant.size()), dt);
