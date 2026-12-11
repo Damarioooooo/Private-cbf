@@ -10444,11 +10444,15 @@ namespace online {
     void tryAutoRelease(PlayLayer* layer, PlayerObject* p1) {
         CBF_WD("tryAutoRelease");
 #if defined(GEODE_IS_IOS)
-        // The iOS watchdog log caught this per-tick ghost prediction stalled inside
-        // collisionCheckObjects. Auto-release is optional; disable its extra simulations
-        // on iOS until the collision-hook interaction is isolated. Normal buffering,
-        // queued inputs, and the rest of the predictor remain enabled.
-        return;
+        // CBF Sync can leave a fractional first-step value from a mid-tick input.
+        // Auto-release is a fresh prediction from the current player state, so start
+        // its ghost at a clean tick boundary rather than reusing that partial step.
+        float savedAutoReleaseStep = buf.firstStep;
+        buf.firstStep = 1.f;
+        struct AutoReleaseStepReset {
+            float saved;
+            ~AutoReleaseStepReset() { buf.firstStep = saved; }
+        } autoReleaseStepReset { savedAutoReleaseStep };
 #endif
         // tester build: while you hold in wave, say (at most every 2 s) what stops auto-release.
         // Shown in the Log tab; needs "Log: More Detail" on.
