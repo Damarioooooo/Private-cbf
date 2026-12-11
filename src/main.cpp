@@ -10443,6 +10443,13 @@ namespace online {
 
     void tryAutoRelease(PlayLayer* layer, PlayerObject* p1) {
         CBF_WD("tryAutoRelease");
+#if defined(GEODE_IS_IOS)
+        // The iOS watchdog log caught this per-tick ghost prediction stalled inside
+        // collisionCheckObjects. Auto-release is optional; disable its extra simulations
+        // on iOS until the collision-hook interaction is isolated. Normal buffering,
+        // queued inputs, and the rest of the predictor remain enabled.
+        return;
+#endif
         // tester build: while you hold in wave, say (at most every 2 s) what stops auto-release.
         // Shown in the Log tab; needs "Log: More Detail" on.
         static int lastWhyTick = -100000;
