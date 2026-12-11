@@ -76,6 +76,8 @@ namespace wd {
     inline std::atomic<char const*> chain[10] {};
     inline std::atomic<int> depth { 0 };
     inline std::atomic<int> i1 { 0 }, i2 { 0 }, i3 { 0 }, i4 { 0 }, i5 { 0 };
+    // 0 = not auto-releasing, 1 = testing held input, 2 = testing released input
+    inline std::atomic<int> autoReleasePhase { 0 };
     // what the game's own collision routine was given (copied just before the call)
     struct Obj { int id; int type; float x; float y; float rot; };
     inline Obj objs[64];
@@ -126,8 +128,8 @@ namespace wd {
                     }
                     geode::log::error("[CBF watchdog] no physics update for {} s, main thread inside: {}", still, where.load());
                     geode::log::error("[CBF watchdog]   call chain: {}", path);
-                    geode::log::error("[CBF watchdog]   ghost running {} | objects in the check {} | ghost tick {} | delay {} | horizon {}",
-                        i1.load(), i2.load(), i3.load(), i4.load(), i5.load());
+                    geode::log::error("[CBF watchdog]   ghost running {} | objects in the check {} | ghost tick {} | delay {} | horizon {} | auto-release phase {} (0=off, 1=hold test, 2=release test)",
+                        i1.load(), i2.load(), i3.load(), i4.load(), i5.load(), autoReleasePhase.load());
                     if (reports == 1 && i1.load() == 1) {
                         geode::log::error("[CBF watchdog]   ghost: x {:.2f} y {:.2f} yVel {:.3f} onSlope {} dart {} upsideDown {} slopeObj {} speed {:.2f} size {:.2f} | you: x {:.2f}",
                             gs[0], gs[1], gs[2], static_cast<int>(gs[3]), static_cast<int>(gs[4]), static_cast<int>(gs[5]),
@@ -10443,17 +10445,11 @@ namespace online {
 
     void tryAutoRelease(PlayLayer* layer, PlayerObject* p1) {
         CBF_WD("tryAutoRelease");
-#if defined(GEODE_IS_IOS)
-        // CBF Sync can leave a fractional first-step value from a mid-tick input.
-        // Auto-release is a fresh prediction from the current player state, so start
-        // its ghost at a clean tick boundary rather than reusing that partial step.
-        float savedAutoReleaseStep = buf.firstStep;
-        buf.firstStep = 1.f;
-        struct AutoReleaseStepReset {
-            float saved;
-            ~AutoReleaseStepReset() { buf.firstStep = saved; }
-        } autoReleaseStepReset { savedAutoReleaseStep };
-#endif
+        // The previous iOS first-step override did not prevent the collision-check hang.
+        // Keep normal CBF Sync timing and expose which auto-release prediction phase stalls.
+        struct AutoReleasePhaseReset {
+            ~AutoReleasePhaseReset() { wd::autoReleasePhase = 0; }
+        } autoReleasePhaseReset;
         // tester build: while you hold in wave, say (at most every 2 s) what stops auto-release.
         // Shown in the Log tab; needs "Log: More Detail" on.
         static int lastWhyTick = -100000;
@@ -10502,6 +10498,7 @@ namespace online {
         buf.skipPress = true;
         buf.orbClick = buf.assumeOrbs;
         SimEnd end;
+        wd::autoReleasePhase = 1;
         int hold = simulate(layer, p1, p2, dual, 0, true, window, -1, window, &end);
         buf.skipPress = false;
         if (hold >= window || buf.ghostHitPortal) {
@@ -10515,6 +10512,7 @@ namespace online {
             horizon = st(48);
         }
         buf.trackMovers = buf.avoidMovers;
+        wd::autoReleasePhase = 2;
         int release = simulateOrbs(layer, p1, p2, dual, 0, false, horizon, -1, horizon, &end);
         buf.trackMovers = false;
         if (release < horizon && release < hold + st(10)) {
