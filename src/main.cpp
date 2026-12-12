@@ -14287,13 +14287,29 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
                 }
                 continue;
             }
+            // Speed portals must be simulated even when Smart Prediction is off.
+            // They are filtered out of GD's collision list below, so apply their full
+            // time-mod update here for every ghost prediction mode.
+            float speed = speedPortalValue(object->m_objectID);
+            if (speed > 0.f) {
+                if (!haveRect) {
+                    wd::filterStep = 7;
+                    ghostRect = player->getObjectRect();
+                    haveRect = true;
+                }
+                wd::filterStep = 8;
+                if (ghostRect.intersectsRect(object->getObjectRect()) && player->m_playerSpeed != speed) {
+                    player->updateTimeMod(speed, true);
+                    player->m_playerSpeed = speed;
+                }
+                continue;
+            }
             if (!buf.smart) {
                 continue;
             }
             bool stop = (STOP_TYPES & bit) != 0;
             bool size = (SIZE_TYPES & bit) != 0;
-            float speed = (stop || size) ? 0.f : speedPortalValue(object->m_objectID);
-            if (!stop && !size && speed <= 0.f) {
+            if (!stop && !size) {
                 continue;
             }
             if (!haveRect) {
@@ -14334,13 +14350,7 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
                         player->togglePlayerScale(mini, true);
                     }
                 }
-                else if (player->m_playerSpeed != speed) {
-                    // v3.0 test 52: the game's own speed change (no effects), not just the speed
-                    // number: with only the number, the ghost after a speed portal moved at a slightly
-                    // wrong speed and the route fell behind you
-                    player->updateTimeMod(speed, true);
-                    player->m_playerSpeed = speed;
-                }
+
             }
         }
         // v2.85: objects a predicted toggle switched on: the game leaves switched-off objects
