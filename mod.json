@@ -28,10 +28,10 @@
 		"sim-budget-ms": {
 			"type": "float",
 			"name": "Prediction time budget (ms)",
-			"description": "Set how long CBF may spend predicting each click. Higher values can find more saves but may cause frame hitches.",
-			"default": 16.0,
+			"description": "Set how long CBF may spend predicting each click. Default 50 ms; adjustable up to 100 ms. Higher values can find more saves but can cause noticeable frame hitches, especially on phones.",
+			"default": 50.0,
 			"min": 1.0,
-			"max": 30.0,
+			"max": 100.0,
 			"control": {
 				"slider": true,
 				"slider-step": 0.5,
