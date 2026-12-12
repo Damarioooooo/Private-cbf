@@ -407,6 +407,9 @@ namespace {
         std::vector<CCPoint>* recordPath = nullptr;  // v2.4: ghost1 positions of the current run
         bool showPath = false;       // v2.11: draw the predicted path (F10)
         CCDrawNode* pathNode = nullptr;  // v2.11: owned by the level's object layer
+        // v3.3: best real-player route reached during this level session. Unlike ghost paths,
+        // these points are only recorded after the real player survives the physics step.
+        std::vector<CCPoint> learnedPath;
         // v3.0 test 26: spots where autoplay really died although the ghost thought it was safe
         // (something the ghost can't see). Its ghost counts touching them as a death.
         std::vector<CCRect> autoDangers;
@@ -3246,6 +3249,27 @@ namespace {
         }
     }
 
+    // Draw the furthest route the player has actually completed in this level session.
+    // It remains available after a death/retry, so a ghost collision does not erase a route
+    // already proven by the real player. It is deliberately styled separately from prediction.
+    void drawRememberedPath(float currentX) {
+        if (!buf.pathNode || buf.learnedPath.size() < 2) {
+            return;
+        }
+        constexpr float KEEP_BEHIND = 8.f;
+        ccColor4F remembered { 0.72f, 0.62f, 1.f, 0.78f };
+        for (size_t i = 1; i < buf.learnedPath.size(); ++i) {
+            auto const& a = buf.learnedPath[i - 1];
+            auto const& b = buf.learnedPath[i];
+            if (b.x < currentX - KEEP_BEHIND) {
+                continue;
+            }
+            if (a.x <= b.x + 0.01f) {
+                buf.pathNode->drawSegment(a, b, 1.7f, remembered);
+            }
+        }
+    }
+
     void showPaths(PlayLayer* layer, PlayerObject* p1, PlayerObject* p2, bool dual, int chosen, bool down, int horizon, int releaseAfter) {
         if (!buf.showPath || !buf.pathNode) {
             return;
@@ -3262,6 +3286,8 @@ namespace {
             auto delayed = recordRun(layer, p1, p2, dual, chosen, down, horizon, releaseAfter, &died);
             drawPath(delayed, chosen, green, died);
         }
+        // Previously completed real-player route continues beyond a ghost's predicted death.
+        drawRememberedPath(p1->getPositionX());
         // v2.13: spots on this path where the memory has seen you die a lot.
         if (buf.learn && !memory.empty()) {
             int last = INT_MIN;
@@ -3947,7 +3973,9 @@ namespace {
         if (!buf.showPath || buf.perfMode || !buf.pathNode || !buf.ghost1 || buf.simulating || p1->m_isDead || layer->m_isPlatformer) {
             return;
         }
-        if (tickCount < buf.pathHoldUntil || !buf.queue.empty() || tickCount % st(12) != 0) {
+        // v3.3: live path is a visualization, not part of input timing. Refresh at 10 Hz
+        // instead of 20 Hz to halve its background simulation load on slower devices.
+        if (tickCount < buf.pathHoldUntil || !buf.queue.empty() || tickCount % st(24) != 0) {
             return;
         }
         bool twoPlayer = layer->m_level && layer->m_level->m_twoPlayerMode;
@@ -3970,6 +3998,7 @@ namespace {
         bool clickDied = false;
         auto click = recordRun(layer, p1, p2, dual, 0, down, horizon, releaseAfter, &clickDied);
         drawPath(click, 0, { 1.f, 0.85f, 0.3f, 0.85f }, clickDied);
+        drawRememberedPath(p1->getPositionX());
     }
 
     void queueInput(int ticks, bool down) {
@@ -12968,6 +12997,7 @@ class $modify(BufPlayLayer, PlayLayer) {
         exportLines.clear();
         logClock = 0;
         loadMemory(level);
+        buf.learnedPath.clear();  // route history belongs to this loaded level session
         if (statsKey != memoryKey) {
             statsKey = memoryKey;
             sessionStats = {};
@@ -13448,6 +13478,21 @@ class $modify(BufPlayerObject, PlayerObject) {
         }
         PlayerObject::update(dt);
         if (isP1) {
+            // Learn only real, surviving positions. Keep the furthest forward route across
+            // retries; a later ghost death can then be drawn past using this proven history.
+            if (buf.showPath && !m_isDead) {
+                CCPoint pos = getPosition();
+                auto& route = buf.learnedPath;
+                if (route.empty()) {
+                    route.push_back(pos);
+                }
+                else if (pos.x > route.back().x + 1.5f) {
+                    route.push_back(pos);
+                    if (route.size() > 8000) {
+                        route.erase(route.begin(), route.begin() + 1000);
+                    }
+                }
+            }
             benchStep(this);
             buf.inRealUpdate = false;
             float dx = getPosition().x - buf.tickStartX;
