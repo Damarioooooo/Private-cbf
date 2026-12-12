@@ -3257,13 +3257,19 @@ namespace {
             return;
         }
         constexpr float KEEP_BEHIND = 8.f;
+        // The learned route is ordered by X. Skip old points in logarithmic time and
+        // draw only the portion near the camera; rendering thousands of off-screen
+        // segments every refresh caused avoidable frame-time spikes.
+        auto const& route = buf.learnedPath;
+        auto first = std::lower_bound(route.begin(), route.end(), currentX - KEEP_BEHIND,
+            [](CCPoint const& point, float x) { return point.x < x; });
+        if (first != route.begin()) --first;
+        constexpr float DRAW_AHEAD = 2400.f;
+        float endX = currentX + DRAW_AHEAD;
         ccColor4F remembered { 0.72f, 0.62f, 1.f, 0.78f };
-        for (size_t i = 1; i < buf.learnedPath.size(); ++i) {
-            auto const& a = buf.learnedPath[i - 1];
-            auto const& b = buf.learnedPath[i];
-            if (b.x < currentX - KEEP_BEHIND) {
-                continue;
-            }
+        for (auto it = first + 1; it != route.end() && it->x <= endX; ++it) {
+            auto const& a = *(it - 1);
+            auto const& b = *it;
             if (a.x <= b.x + 0.01f) {
                 buf.pathNode->drawSegment(a, b, 1.7f, remembered);
             }
@@ -3973,9 +3979,10 @@ namespace {
         if (!buf.showPath || buf.perfMode || !buf.pathNode || !buf.ghost1 || buf.simulating || p1->m_isDead || layer->m_isPlatformer) {
             return;
         }
-        // v3.3: live path is a visualization, not part of input timing. Refresh at 10 Hz
-        // instead of 20 Hz to halve its background simulation load on slower devices.
-        if (tickCount < buf.pathHoldUntil || !buf.queue.empty() || tickCount % st(24) != 0) {
+        // Live path performs two full ghost simulations. Keep it deliberately low-frequency:
+        // it is visual guidance only and must not compete with real-time input processing.
+        // The prediction itself and all CBF timing/search budgets remain unchanged.
+        if (tickCount < buf.pathHoldUntil || !buf.queue.empty() || tickCount % st(120) != 0) {
             return;
         }
         bool twoPlayer = layer->m_level && layer->m_level->m_twoPlayerMode;
