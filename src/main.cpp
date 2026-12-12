@@ -4904,16 +4904,24 @@ namespace {
                                   : searchDelay(layer, p1, p2, dual, down, anyWave, horizon, maxDelay, releaseAfter, base, &landed,
                                         groundPress);
         }
-        // v2.85 no-hitch: the search ran out of time before trying every delay. Your click waits
-        // one tick and the search goes on from there with fresh time (the delays it already
-        // tried all crashed, so waiting a tick loses nothing), instead of giving up.
+        // v2.86: if the search budget expires, continue as before. Also give early ground
+        // presses a few fresh-tick retries when no safe delay was found: on tight jumps the
+        // safe window can move into range on the next tick. Keep this bounded so an impossible
+        // click cannot remain queued forever; after the retries, preserve the normal pass-through.
         int resumes = resuming ? resumeEntry.resumes : 0;
-        if (saved <= 0 && buf.noHitch && budgetCutK > 0 && budgetCutK < maxDelay && resumes < MAX_RESUMES &&
+        bool budgetIncomplete = buf.noHitch && budgetCutK > 0 && budgetCutK < maxDelay;
+        bool retryEarlyGround = groundPress && down && resumes < MAX_RESUMES;
+        if (saved <= 0 && (budgetIncomplete || retryEarlyGround) && resumes < MAX_RESUMES &&
             !(anyWave && buf.waveV46)) {
-            QueuedInput next { std::max(0, 1 - early), down, true, budgetCutK, (resuming ? resumeEntry.elapsed : 0) + 1, resumes + 1 };
+            int nextFrom = budgetCutK > 0 ? budgetCutK : 1;
+            QueuedInput next { std::max(0, 1 - early), down, true, nextFrom, (resuming ? resumeEntry.elapsed : 0) + 1, resumes + 1 };
             if (buf.explain) {
-                say("search goes on next tick (tried up to +{}t of {}t)", budgetCutK + (resuming ? resumeEntry.elapsed : 0),
-                    maxDelay + (resuming ? resumeEntry.elapsed : 0));
+                if (budgetIncomplete) {
+                    say("search goes on next tick (tried up to +{}t of {}t)", budgetCutK + (resuming ? resumeEntry.elapsed : 0),
+                        maxDelay + (resuming ? resumeEntry.elapsed : 0));
+                } else {
+                    say("early press rechecked next tick (attempt {} of {})", resumes + 1, MAX_RESUMES);
+                }
             }
             buf.shift = 1;
             buf.queue.push_back(next);
