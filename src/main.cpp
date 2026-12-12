@@ -261,7 +261,7 @@ namespace {
         bool panelOpen = false;  // closed by default, remembered for the session
         bool panelDirty = false; // v2.71: new log lines, the panel is redrawn once on the next step
         bool perfMode = false;   // v2.71: performance mode
-        double userBudget = 6.0; // v2.75: the budget from the settings (budgetMs is this click's)
+        double userBudget = 50.0; // v2.75: the budget from the settings (budgetMs is this click's)
         bool autoBudget = true;  // v2.75: budget follows the frame rate
         std::unordered_set<GameObject*> simDisabled;  // v2.75: objects a toggle orb switched off in this prediction
         std::deque<std::string> logLines;
@@ -296,7 +296,7 @@ namespace {
 
         bool smart = true;
         bool console = false;
-        double budgetMs = 6.0;
+        double budgetMs = 50.0;
         bool practiceOnly = true;    // v2.1: only buffer in practice mode
         int groundHorizon = 130;     // v2.1: how far ahead cube/ball/spider predictions look
         int releaseShift = 0;        // v2.1: delay of the last delivered press, reused for its release
