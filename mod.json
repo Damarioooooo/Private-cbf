@@ -62,7 +62,7 @@
             "description": "How far ahead the prediction looks for cube, ball and spider. A cube jump lasts about 100 ticks, so the old 48 never saw the landing. Higher = catches later hits but costs more time per click.",
             "default": 130,
             "min": 48,
-            "max": 240
+            "max": 2000
         },
         "practice-only": {
             "type": "bool",
@@ -76,7 +76,7 @@
             "description": "How far ahead the wave prediction looks (mini wave uses 15 ticks less). 65 = 65 normal / 50 mini. Longer sees crashes further away but costs more time per click.",
             "default": 65,
             "min": 20,
-            "max": 160
+            "max": 2000
         },
         "orb-assume-hit": {
             "type": "bool",
