@@ -132,8 +132,8 @@ namespace wd {
                     geode::log::error("[CBF watchdog] no physics update for {} s, main thread inside: {}", still, where.load());
                     geode::log::error("[CBF watchdog]   call chain: {}", path);
                     geode::log::error("[CBF watchdog]   ghost running {} | objects in the check {} | ghost tick {} | delay {} | horizon {} | auto-release phase {} (0=off, 1=hold test, 2=release test) | collision stage {} (1=filter, 2=game collision, 3=returned)",
-                    geode::log::error("[CBF watchdog]   filter progress: index {} | object id {} | type {} | step {}", filterIndex.load(), filterObjectId.load(), filterType.load(), filterStep.load());
                         i1.load(), i2.load(), i3.load(), i4.load(), i5.load(), autoReleasePhase.load(), collisionStage.load());
+                    geode::log::error("[CBF watchdog]   filter progress: index {} | object id {} | type {} | step {}", filterIndex.load(), filterObjectId.load(), filterType.load(), filterStep.load());
                     if (reports == 1 && i1.load() == 1) {
                         geode::log::error("[CBF watchdog]   ghost: x {:.2f} y {:.2f} yVel {:.3f} onSlope {} dart {} upsideDown {} slopeObj {} speed {:.2f} size {:.2f} | you: x {:.2f}",
                             gs[0], gs[1], gs[2], static_cast<int>(gs[3]), static_cast<int>(gs[4]), static_cast<int>(gs[5]),
