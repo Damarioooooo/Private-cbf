@@ -3308,7 +3308,7 @@ namespace {
 
     // Full wave look-ahead from the setting (mini = 15 less).
     int fullWaveHorizon(bool mini) {
-        int wh = std::clamp(buf.waveHorizon, 20, 160);
+        int wh = std::clamp(buf.waveHorizon, 20, 2000);
         return st(mini ? std::max(20, wh - 15) : wh);  // v4.6: 65 normal / 50 mini
     }
 
@@ -3957,7 +3957,7 @@ namespace {
         bool ship = p1->m_isShip || (p2 && p2->m_isShip);
         bool flyer = isFlying(p1) || (p2 && isFlying(p2));
         bool mini = (p1->m_isDart && p1->m_vehicleSize < 1.f) || (p2 && p2->m_isDart && p2->m_vehicleSize < 1.f);
-        int horizon = wave ? fullWaveHorizon(mini) : st(flyer ? 48 : std::clamp(buf.groundHorizon, 48, 240));
+        int horizon = wave ? fullWaveHorizon(mini) : st(flyer ? 48 : std::clamp(buf.groundHorizon, 48, 2000));
         bool down = !buf.appliedInput;
         int releaseAfter = down && !wave && !ship ? holdEstimate() : -1;
 
@@ -4597,7 +4597,7 @@ namespace {
         }
 
         bool anyFlyer = isFlying(p1) || (p2 && isFlying(p2));  // wave / ufo / swing
-        int horizon = st(anyFlyer ? 48 : std::clamp(buf.groundHorizon, 48, 240));
+        int horizon = st(anyFlyer ? 48 : std::clamp(buf.groundHorizon, 48, 2000));
         if (anyWave) {
             horizon = fullWaveHorizon(mini);
         }
@@ -10511,7 +10511,7 @@ namespace online {
         }
 
         // v2.12 robot: letting go ends the jump boost; judged like a cube jump (landing = safe).
-        int horizon = wave ? fullWaveHorizon(mini) : st(std::clamp(buf.groundHorizon, 48, 240));
+        int horizon = wave ? fullWaveHorizon(mini) : st(std::clamp(buf.groundHorizon, 48, 2000));
         if (dash && (p1->m_isDart || p1->m_isBird || p1->m_isSwing)) {
             horizon = st(48);
         }
@@ -10575,7 +10575,7 @@ namespace online {
 
         // 2. a click now, held as long as you usually hold, must be fully safe
         bool flyer = isFlying(p1) || (p2 && isFlying(p2));
-        int horizon = st(flyer ? 48 : std::clamp(buf.groundHorizon, 48, 240));
+        int horizon = st(flyer ? 48 : std::clamp(buf.groundHorizon, 48, 2000));
         int hold = std::max(1, holdEstimate());
         buf.trackMovers = buf.avoidMovers;
         int press = simulateOrbs(layer, p1, p2, dual, 0, true, horizon, hold, horizon, &end);
