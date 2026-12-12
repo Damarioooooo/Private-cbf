@@ -903,7 +903,7 @@ namespace {
 
     // v2.88 per-mode frames, kept in the mod's saved values (they start from your custom stage)
     constexpr char const* MODE_NAMES[] = { "Cube", "Ship", "Ball", "UFO", "Wave", "Robot", "Spider", "Swing" };
-    constexpr int MODE_TICKS_MAX = 80;  // 20 frames
+    constexpr int MODE_TICKS_MAX = 1000;  // 1000 ticks; 80 ticks (20f) then unlimited
 
     void readModeTicks() {
         auto* mod = Mod::get();
@@ -3352,7 +3352,7 @@ namespace {
     // half a tick ahead / behind.
     int alignOrb(PlayLayer* layer, PlayerObject* p1, PlayerObject* p2, bool dual, int horizon, int releaseAfter, int learned, int maxDelay,
         int* landed) {
-        int window = st(std::clamp(buf.orbWindow, 1, 64));
+        int window = st(std::clamp(buf.orbWindow, 1, 1000));
         int found = 0;
         SimEnd end;
         buf.orbClick = false;  // the press being tested is the orb click
@@ -4601,7 +4601,7 @@ namespace {
         if (anyWave) {
             horizon = fullWaveHorizon(mini);
         }
-        int maxDelay = st(anyWave ? buf.ticksWave : (anyShip ? std::clamp(buf.shipMaxDelay, 0, 16) : buf.ticksAll));
+        int maxDelay = st(anyWave ? buf.ticksWave : (anyShip ? std::clamp(buf.shipMaxDelay, 0, 1000) : buf.ticksAll));
         if (buf.lowLatency) {
             maxDelay = std::min(maxDelay, st(4));  // at most 1 frame (60 fps) of delay
         }
@@ -4652,7 +4652,7 @@ namespace {
             SimEnd probeEnd;
             buf.skipPress = true;
             buf.orbClick = false;
-            int window = st(std::clamp(buf.orbWindow, 1, 64));
+            int window = st(std::clamp(buf.orbWindow, 1, 1000));
             simulate(layer, p1, p2, dual, 0, true, window + 2, -1, window + 2, &probeEnd);
             buf.skipPress = false;
             buf.orbClick = buf.assumeOrbs;
@@ -12185,7 +12185,8 @@ private:
     void refreshModes() {
         for (int i = 0; i < 8; ++i) {
             if (m_modeValues[i]) {
-                m_modeValues[i]->setString(fmt::format("{:g}f", buf.modeTicks[i] * TICK).c_str());
+                m_modeValues[i]->setString((buf.modeTicks[i] >= MODE_TICKS_MAX ? "∞t" :
+                    fmt::format("{:g}f", buf.modeTicks[i] * TICK)).c_str());
                 m_modeValues[i]->setColor(buf.perMode ? m_text : m_muted);
             }
         }
@@ -12478,9 +12479,24 @@ private:
         if (mode < 0 || mode > 7 || (dir != 1 && dir != -1)) {
             return;
         }
-        buf.modeTicks[mode] = std::clamp(buf.modeTicks[mode] + dir * 2, 0, MODE_TICKS_MAX);  // half a frame
+        // Keep the existing 20-frame range, then offer an unlimited-delay step.
+        // The internal 1000-tick ceiling prevents integer overflow in prediction loops.
+        if (dir > 0 && buf.modeTicks[mode] >= 80) {
+            buf.modeTicks[mode] = MODE_TICKS_MAX;
+        }
+        else if (dir < 0 && buf.modeTicks[mode] >= MODE_TICKS_MAX) {
+            buf.modeTicks[mode] = 80;
+        }
+        else {
+            buf.modeTicks[mode] = std::clamp(buf.modeTicks[mode] + dir * 2, 0, 80);
+        }
         saveModeTicks();
-        say("{}: {:g} frames", MODE_NAMES[mode], buf.modeTicks[mode] * TICK);
+        if (buf.modeTicks[mode] >= MODE_TICKS_MAX) {
+            say("{}: unlimited", MODE_NAMES[mode]);
+        }
+        else {
+            say("{}: {:g} frames", MODE_NAMES[mode], buf.modeTicks[mode] * TICK);
+        }
         refreshModes();
     }
 
