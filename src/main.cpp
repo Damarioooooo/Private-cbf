@@ -14297,8 +14297,12 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
                     ghostRect = player->getObjectRect();
                     haveRect = true;
                 }
-                wd::filterStep = 8;
-                if (ghostRect.intersectsRect(object->getObjectRect()) && player->m_playerSpeed != speed) {
+                wd::filterStep = 81;
+                auto portalRect = object->getObjectRect();
+                wd::filterStep = 82;
+                bool portalOverlap = ghostRect.intersectsRect(portalRect);
+                wd::filterStep = 83;
+                if (portalOverlap && player->m_playerSpeed != speed) {
                     player->updateTimeMod(speed, true);
                     player->m_playerSpeed = speed;
                 }
@@ -14317,15 +14321,19 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
                 ghostRect = player->getObjectRect();
                 haveRect = true;
             }
-            wd::filterStep = 8;
-            if (ghostRect.intersectsRect(object->getObjectRect())) {
+            wd::filterStep = 81;
+            auto specialPortalRect = object->getObjectRect();
+            wd::filterStep = 82;
+            bool specialPortalOverlap = ghostRect.intersectsRect(specialPortalRect);
+            wd::filterStep = 83;
+            if (specialPortalOverlap) {
                 if (stop) {
                     // v2.78.1: a mode portal you're still inside when you click was already taken
                     // (you're in its mode now). It stopped every prediction at t0, so nothing right
                     // after a portal was predicted (Amethyst's first pink orb: the click was never
                     // moved onto the orb). Only portals ahead stop a prediction; teleport orbs
                     // still do, since they need a click.
-                    auto const& r = object->getObjectRect();
+                    auto const& r = specialPortalRect;
                     if (buf.harmless.contains(object)) {
                         continue;
                     }
