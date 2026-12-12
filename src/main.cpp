@@ -14188,7 +14188,11 @@ class $modify(BufBaseGameLayer, GJBaseGameLayer) {
         wd::i1 = buf.simulating ? 1 : 0;
         wd::i2 = objectCount;
         wd::i3 = buf.simTick;
-        if (!buf.simulating) {
+        if (!buf.simulating || !isGhost(player)) {
+            // A prediction sets a shared simulation flag while the hidden player is stepped.
+            // If GD re-enters collision checking for a real player during that window, it must
+            // still use the game's untouched collision path. In particular, never apply the
+            // simulated speed/size portal handling to P1 or P2.
             GJBaseGameLayer::collisionCheckObjects(player, objects, objectCount, dt);
             return;
         }
